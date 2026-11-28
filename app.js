@@ -219,7 +219,7 @@ function renderAll() {
   cancelAnimationFrame(rq);
   rq = requestAnimationFrame(() => {
     seatCache = null;
-    for (const f of [renderHeader, renderTop3, renderSummary, renderSoon, renderExpenses, renderGuests, renderSeating, renderMore, renderDay, renderTasks, renderVendors, renderInvite, renderSend, renderEnv, renderFinal]) {
+    for (const f of [applyHome, renderHeader, renderTop3, renderSummary, renderSoon, renderExpenses, renderGuests, renderSeating, renderMore, renderDay, renderTasks, renderVendors, renderInvite, renderSend, renderEnv, renderFinal]) {
       try { f(); } catch (e) { console.error(e); }
     }
     persistCache();
@@ -1071,6 +1071,7 @@ function renderMore() {
     ['tasks', 'i-check', 'משימות', openT ? `${openT} פתוחות${late ? ` · ${late} באיחור` : ''}` : 'צ׳קליסט לקראת החתונה'],
     ['vendors', 'i-phone', 'ספקים וטלפונים', `${S.expenses.filter(e => e.cp).length} ספקים עם טלפון`],
     ['export', 'i-down', 'ייצוא לאקסל', 'כל הנתונים בקובץ אחד'],
+    ...(ro ? [] : [['homeedit', 'i-home', 'עריכת מסך הבית', 'מה מופיע ובאיזה סדר']]),
     ['appear', 'i-sun', 'מראה וגודל טקסט', {auto: 'אוטומטי לפי הטלפון', light: 'בהיר', dark: 'כהה'}[theme] + ` · טקסט ${Math.round(fs / 17 * 100)}%`],
     ...(ro ? [] : [['share', 'i-share', 'שיתוף לצפייה', S.settings.share ? 'השיתוף פעיל' : 'קישור להורים, בלי עריכה'], ['profile', 'i-gear', 'פרטי החתונה', 'שמות, תאריך, מקום, נוסח הזמנה וייבוא'], ['logout', 'i-out', 'יציאה', '']])];
   $('moreTiles').innerHTML = tiles.map(([k, ic, t, sub]) => `<button type="button" class="tile" data-tile="${k}"><svg><use href="#${ic}"/></svg><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`).join('');
@@ -1081,6 +1082,7 @@ $('moreTiles').addEventListener('click', ev => {
   if (['day', 'tasks', 'vendors', 'invite', 'send', 'env', 'final'].includes(k)) goFrom(k);
   else if (k === 'export') exportXlsx();
   else if (k === 'appear') openAppear();
+  else if (k === 'homeedit') openHomeEdit();
   else if (k === 'share') openShare();
   else if (k === 'profile') openProfile(false);
   else if (k === 'logout' && sb) sb.auth.signOut();
@@ -1891,6 +1893,41 @@ document.querySelectorAll('.swipehint').forEach(p => {
   p.hidden = false; p.insertAdjacentHTML('beforeend', ' <button type="button" class="tipx" aria-label="הסתרת הטיפ">הבנתי</button>');
   p.querySelector('.tipx').addEventListener('click', () => { document.querySelectorAll('.swipehint').forEach(x => x.hidden = true); try { localStorage.setItem('wp-tip-swipe', '1'); } catch (e) {} });
 });
+
+/* ---------- customizable home screen ---------- */
+const HB = {top: 'המספרים הגדולים ופס ההתקדמות', soon: 'בקרוב: תשלומים ומשימות', money: 'איפה אנחנו עומדים בכסף', guests: 'מוזמנים בקצרה', gifts: 'מתנות מול הוצאות', cats: 'לאן הולך הכסף'};
+const HB_DEF = Object.keys(HB);
+function homeCfg() {
+  const c = S.settings.home || {}, order = (c.order || []).filter(k => HB[k]);
+  for (const k of HB_DEF) if (!order.includes(k)) order.push(k);
+  return {order, hidden: (c.hidden || []).filter(k => HB[k])};
+}
+function applyHome() {
+  const {order, hidden} = homeCfg(), sec = $('summary'), btn = $('homeEdit');
+  for (const k of order) { const el = sec.querySelector(`[data-hb="${k}"]`); if (el) { sec.insertBefore(el, btn); el.classList.toggle('hbhide', hidden.includes(k)); } }
+  btn.hidden = ro;
+}
+let hbDraft = null;
+function renderHbList() {
+  $('hbList').innerHTML = hbDraft.order.map((k, i) => `<li class="hbrow${hbDraft.hidden.includes(k) ? ' off' : ''}">
+    <div class="hbarrows"><button type="button" class="icon sm" data-hbup="${i}" aria-label="להזיז למעלה" ${i ? '' : 'disabled'}>▲</button><button type="button" class="icon sm" data-hbdn="${i}" aria-label="להזיז למטה" ${i < hbDraft.order.length - 1 ? '' : 'disabled'}>▼</button></div>
+    <span class="hbname">${esc(HB[k])}</span>
+    <label class="tgl"><input type="checkbox" data-hbon="${k}" ${hbDraft.hidden.includes(k) ? '' : 'checked'} aria-label="הצגת ${esc(HB[k])}"></label></li>`).join('');
+}
+function openHomeEdit() { if (ro) return; const c = homeCfg(); hbDraft = {order: [...c.order], hidden: [...c.hidden]}; renderHbList(); $('hbDlg').showModal(); }
+$('hbList').addEventListener('click', ev => {
+  const u = ev.target.closest('[data-hbup]'), d = ev.target.closest('[data-hbdn]'), o = hbDraft.order;
+  if (u) { const i = +u.dataset.hbup; [o[i - 1], o[i]] = [o[i], o[i - 1]]; renderHbList(); $('hbList').querySelector(`[data-hbup="${Math.max(1, i - 1)}"]`)?.focus(); }
+  if (d) { const i = +d.dataset.hbdn; [o[i + 1], o[i]] = [o[i], o[i + 1]]; renderHbList(); $('hbList').querySelector(`[data-hbdn="${Math.min(o.length - 2, i + 1)}"]`)?.focus(); }
+});
+$('hbList').addEventListener('change', ev => { const c = ev.target.closest('[data-hbon]'); if (!c) return; const k = c.dataset.hbon; hbDraft.hidden = c.checked ? hbDraft.hidden.filter(x => x !== k) : [...hbDraft.hidden, k]; renderHbList(); });
+$('hbReset').addEventListener('click', () => { hbDraft = {order: [...HB_DEF], hidden: []}; renderHbList(); });
+$('hbForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); $('hbDlg').close();
+  S.settings = {...S.settings, home: {order: hbDraft.order, hidden: hbDraft.hidden}}; applyHome(); note('מסך הבית עודכן ✓');
+  await save('meta/settings', S.settings);
+});
+$('homeEdit').addEventListener('click', openHomeEdit);
 
 /* ---------- start ---------- */
 const screen = n => { for (const x of ['login', 'setup', 'onboard', 'app', 'reset', 'rsvp']) $(x).hidden = x !== n; };

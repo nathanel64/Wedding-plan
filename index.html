@@ -137,18 +137,18 @@
           <li><button type="button" class="wstep" id="wGuest"><b>הוספת מוזמן</b><small>לפי צד החתן או צד הכלה, ובקטגוריות</small></button></li>
         </ol>
       </div>
-      <div class="card top3" id="top3">
+      <div class="card top3" id="top3" data-hb="top">
         <div class="t3" id="t3"></div>
         <details class="ready" id="ready"><summary><span class="rlabel" id="readyLabel"></span><span class="rbar"><i id="readyBar"></i></span></summary><ul class="rlist" id="readyList"></ul></details>
       </div>
 
-      <section class="card" aria-labelledby="h-soon">
+      <section class="card" aria-labelledby="h-soon" data-hb="soon">
         <div class="soonhead"><h2 id="h-soon">בקרוב</h2><label class="tgl" id="soonTglWrap"><input type="checkbox" id="soonTasks" checked><span>משימות</span></label></div>
         <p class="muted sm" id="soonSub">תשלומים ומשימות ל-30 הימים הקרובים, כולל מה שבאיחור</p>
         <div id="soon"></div>
       </section>
 
-      <details class="card fold" data-fold="money">
+      <details class="card fold" data-fold="money" data-hb="money">
         <summary><h2>איפה אנחנו עומדים בכסף</h2><span class="fchev" aria-hidden="true"></span></summary>
         <div class="hero">
         <div class="ring" id="ring" role="img">
@@ -176,13 +176,13 @@
         <div id="evMoney"></div>
       </details>
 
-      <details class="card fold" data-fold="guests">
+      <details class="card fold" data-fold="guests" data-hb="guests">
         <summary><h2>מוזמנים בקצרה</h2><span class="fchev" aria-hidden="true"></span></summary>
         <p class="muted sm" id="gsSub"></p>
         <div class="kpis" id="guestFigs"></div>
       </details>
 
-      <details class="card fold" data-fold="gifts">
+      <details class="card fold" data-fold="gifts" data-hb="gifts">
         <summary><h2>מתנות מול הוצאות</h2><span class="fchev" aria-hidden="true"></span></summary>
         <p class="muted sm">לפי מספר המנות וגובה מתנה ממוצעת</p>
         <form class="settings" id="setForm">
@@ -193,7 +193,7 @@
         <div class="kpis two" id="balFigs"></div>
       </details>
 
-      <details class="card fold" data-fold="cats">
+      <details class="card fold" data-fold="cats" data-hb="cats">
         <summary><h2>לאן הולך הכסף</h2><span class="fchev" aria-hidden="true"></span></summary>
         <p class="muted sm">החלק של כל קטגוריה מסך ההוצאות. לחיצה על קטגוריה פותחת את ההוצאות שלה.</p>
         <div class="catchart">
@@ -201,6 +201,7 @@
           <ul class="bars cats" id="catBars"></ul>
         </div>
       </details>
+      <button type="button" class="homeedit" id="homeEdit">✎ עריכת מסך הבית</button>
     </section>
 
     <!-- expenses -->
@@ -585,6 +586,15 @@
     <label class="chk"><input type="checkbox" id="aKnight"> שולחן אבירים: עד 24 מקומות לקטגוריות גדולות של חברים</label>
     <p class="calc" id="aCalc" aria-live="polite"></p>
     <div class="acts"><span></span><button type="submit" class="btn pri">✨ סדרו לי</button></div>
+  </form>
+</dialog>
+
+<dialog id="hbDlg" aria-labelledby="hbDlgT">
+  <form id="hbForm">
+    <div class="dhead"><h2 id="hbDlgT">עריכת מסך הבית</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <p class="muted sm">בוחרים מה יופיע בדף הבית ובאיזה סדר. החצים מזיזים חלק למעלה או למטה, והמתג מסתיר או מציג אותו.</p>
+    <ul class="hblist" id="hbList"></ul>
+    <div class="acts"><button type="button" class="btn ghost" id="hbReset">חזרה לברירת המחדל</button><button type="submit" class="btn pri">שמירה</button></div>
   </form>
 </dialog>
 
