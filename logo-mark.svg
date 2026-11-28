@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48" role="img" aria-label="WedPlan">
+  <defs>
+    <linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="9" y1="14" x2="37" y2="42"><stop offset="0" stop-color="#ecc77e"/><stop offset="1" stop-color="#b8862a"/></linearGradient>
+    <linearGradient id="lr" gradientUnits="userSpaceOnUse" x1="27" y1="14" x2="55" y2="42"><stop offset="0" stop-color="#e97a9c"/><stop offset="1" stop-color="#b23a60"/></linearGradient>
+    <clipPath id="cx"><rect x="27" y="10" width="11" height="13"/></clipPath>
+  </defs>
+  <circle cx="23" cy="28" r="14" fill="none" stroke="url(#lg)" stroke-width="5"/>
+  <circle cx="41" cy="28" r="14" fill="none" stroke="url(#lr)" stroke-width="5"/>
+  <circle cx="23" cy="28" r="14" fill="none" stroke="url(#lg)" stroke-width="5" clip-path="url(#cx)"/>
+  <path d="M41 6.2l3.4 3.4-3.4 3.4-3.4-3.4z" fill="#e97a9c"/>
+</svg>

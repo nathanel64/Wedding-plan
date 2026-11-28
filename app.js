@@ -32,8 +32,26 @@ function totals() {
   }
   return {all, closed, paid, due, open, noprice};
 }
-const allGuests = () => S.groups.flatMap(g => g.guests.map(x => ({...x, cat: g.name})));
-const sideOf = c => (c || '').split('-')[0].trim() || 'אחר';
+const allGuests = () => S.groups.flatMap(g => g.guests.map(x => ({...x, cat: g.name, gid: g.id})));
+/* guest groups belong to a side (groom / bride). Old imported names look like "נתנאל- חברים":
+   the prefix decides the side and the rest is the category label. */
+function sideInfo(groups = S.groups, st = S.settings) {
+  const pre = n => { const i = n.indexOf('-'); return i > 0 ? n.slice(0, i).trim() : ''; };
+  const unknown = [];
+  for (const g of groups) { if (g.side) continue; const p = pre(g.name); if (p && p !== (st.groom || '').trim() && p !== (st.bride || '').trim() && !unknown.includes(p)) unknown.push(p); }
+  const map = new Map();
+  for (const g of groups) {
+    if (g.side) { map.set(g.id, {side: g.side, label: g.name}); continue; }
+    const p = pre(g.name), rest = p ? g.name.slice(g.name.indexOf('-') + 1).trim() : g.name;
+    let side = 'groom';
+    if (p && p === (st.bride || '').trim()) side = 'bride';
+    else if (p && p !== (st.groom || '').trim()) side = unknown.indexOf(p) === 1 ? 'bride' : 'groom';
+    map.set(g.id, {side, label: p ? rest || g.name : g.name});
+  }
+  return map;
+}
+const sideName = sd => sd === 'bride' ? `צד הכלה${S.settings.bride ? ' · ' + S.settings.bride : ''}` : `צד החתן${S.settings.groom ? ' · ' + S.settings.groom : ''}`;
+const sideShort = sd => sd === 'bride' ? (S.settings.bride || 'הכלה') : (S.settings.groom || 'החתן');
 const palette = ['#c2456b', '#b07d22', '#7a5ea8', '#2e7d5b', '#3a6ea5', '#b4533a', '#8a4f7d', '#4f7d7a'];
 const colorOf = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return palette[h % palette.length]; };
 const initials = n => { const w = String(n).replace(/[^\p{L}\s]/gu, ' ').trim().split(/\s+/); return (w[0]?.[0] || '') + (w[1]?.[0] || ''); };
@@ -69,9 +87,9 @@ function renderSummary() {
   const rows = Object.entries(cats).sort((a, b) => b[1].t - a[1].t), mx = rows[0]?.[1].t || 1;
   $('catBars').innerHTML = rows.map(([c, v]) => `<li><span>${esc(c)}</span>${M(v.t)}<span class="bar" aria-hidden="true"><i class="p" style="width:${(v.p / mx * 100).toFixed(1)}%"></i><i class="t" style="width:${((v.t - v.p) / mx * 100).toFixed(1)}%"></i></span></li>`).join('') || '<li class="empty">עוד אין הוצאות עם מחיר</li>';
 
-  const G = allGuests(); let q = 0, h = 0, k = 0, m = 0, y = 0, ans = 0; const side = {};
-  for (const g of G) { q += g.q || 0; h += g.h || 0; k += g.k || 0; if (g.m) m += g.q || 0; if (g.e != null) { ans++; y += g.e; } const s = sideOf(g.cat); side[s] = (side[s] || 0) + (g.q || 0); }
-  $('gsSub').textContent = `${G.length} רשומות · ` + Object.entries(side).map(([s, v]) => `${s} ${v}`).join(' · ');
+  const G = allGuests(), SI = sideInfo(); let q = 0, h = 0, k = 0, m = 0, y = 0, ans = 0; const side = {groom: 0, bride: 0};
+  for (const g of G) { q += g.q || 0; h += g.h || 0; k += g.k || 0; if (g.m) m += g.q || 0; if (g.e != null) { ans++; y += g.e; } side[SI.get(g.gid)?.side || 'groom'] += g.q || 0; }
+  $('gsSub').textContent = `${G.length} רשומות · ${sideShort('groom')} ${side.groom} · ${sideShort('bride')} ${side.bride}`;
   $('guestFigs').innerHTML = kpi('מוזמנים', `<span class="num">${q}</span>`, 'אנשים', '', '', true) +
     kpi(port >= q ? 'מנות פנויות' : 'חסרות מנות', `<span class="num">${Math.abs(port - q)}</span>`, `${port} מנות`, '', port >= q ? 'pos' : 'neg') +
     kpi('אישרו הגעה', `<span class="num">${y}</span>`, `${ans} רשומות ענו`) +
@@ -102,33 +120,42 @@ function renderExpenses() {
 }
 
 const openCats = new Set();
-function renderGuests() {
-  const q = $('gQ').value.trim().toLowerCase(), f = pill('gF'), cur = pill('gSide');
-  const sides = [...new Set(S.groups.map(g => sideOf(g.name)))];
-  $('gSide').innerHTML = [['', 'שני הצדדים'], ...sides.map(s => [s, s])].map(([v, l]) => `<button role="radio" data-v="${esc(v)}" aria-checked="${v === cur}">${esc(l)}</button>`).join('');
-  let n = 0, ppl = 0; const filtering = q || f;
-  $('gList').innerHTML = S.groups.filter(g => !cur || sideOf(g.name) === cur).map(g => {
-    const arr = g.guests.filter(x => {
-      if (q && !`${x.n} ${x.ph}`.toLowerCase().includes(q)) return false;
-      if (f === 'maybe') return x.m; if (f === 'henna') return x.h > 0; if (f === 'kids') return x.k > 0;
-      if (f === 'yes') return x.e > 0; if (f === 'no') return x.e === 0; if (f === 'nores') return x.e == null; return true;
-    });
-    if (!arr.length && filtering) return '';
-    const p = arr.reduce((s, x) => s + (x.q || 0), 0); n += arr.length; ppl += p;
-    return `<details class="group" data-g="${esc(g.id)}" ${filtering || openCats.has(g.id) ? 'open' : ''}><summary><span class="l">${esc(g.name)}</span><span class="num">${p} אנשים</span></summary><ul class="items">${arr.map(x => `<li><button class="item" data-gid="${esc(g.id)}" data-h="${esc(x.id)}" aria-label="עריכת ${esc(x.n)}">
+function guestRow(g, x) {
+  return `<li><button class="item" data-gid="${esc(g.id)}" data-h="${esc(x.id)}" aria-label="עריכת ${esc(x.n)}">
       <span class="person"><span class="av" style="background:${colorOf(x.n)}" aria-hidden="true">${esc(initials(x.n))}</span><span><span class="t">${esc(x.n)}</span><small>${esc(x.q)} ${x.q === 1 ? 'איש' : 'אנשים'}${x.ph ? ' · <span dir="ltr">' + esc(x.ph) + '</span>' : ''}</small></span></span>
       ${(x.h || x.k || x.m || x.e != null) ? `<span class="meta">${x.e != null ? `<span class="chip ${x.e > 0 ? 'c-done' : 'c-due'}">${x.e > 0 ? 'אישרו ' + esc(x.e) : 'לא מגיעים'}</span>` : ''}${x.h ? `<span class="chip c-dep">חינה ${esc(x.h)}</span>` : ''}${x.k ? `<span class="chip c-open">ילדים ${esc(x.k)}</span>` : ''}${x.m ? '<span class="chip c-rose">בהתלבטות</span>' : ''}</span>` : ''}
-    </button></li>`).join('') || '<li class="empty">אין מוזמנים בקטגוריה</li>'}</ul></details>`;
-  }).join('') || '<p class="empty">לא נמצאו מוזמנים</p>';
+    </button></li>`;
+}
+function renderGuests() {
+  const q = $('gQ').value.trim().toLowerCase(), f = pill('gF'), cur = pill('gSide'), SI = sideInfo();
+  $('gSide').innerHTML = [['', 'שני הצדדים'], ['groom', 'צד החתן'], ['bride', 'צד הכלה']].map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${v === cur}">${esc(v ? sideShort(v) === 'החתן' || sideShort(v) === 'הכלה' ? l : l + ' · ' + sideShort(v) : l)}</button>`).join('');
+  let n = 0, ppl = 0; const filtering = q || f;
+  const html = (cur ? [cur] : ['groom', 'bride']).map(sd => {
+    let sp = 0;
+    const cats = S.groups.filter(g => SI.get(g.id)?.side === sd).map(g => {
+      const arr = g.guests.filter(x => {
+        if (q && !`${x.n} ${x.ph}`.toLowerCase().includes(q)) return false;
+        if (f === 'maybe') return x.m; if (f === 'henna') return x.h > 0; if (f === 'kids') return x.k > 0;
+        if (f === 'yes') return x.e > 0; if (f === 'no') return x.e === 0; if (f === 'nores') return x.e == null; return true;
+      });
+      if (!arr.length && filtering) return '';
+      const p = arr.reduce((s, x) => s + (x.q || 0), 0); n += arr.length; ppl += p; sp += p;
+      return `<details class="group" data-g="${esc(g.id)}" ${filtering || openCats.has(g.id) ? 'open' : ''}><summary><span class="l">${esc(SI.get(g.id).label)}</span><span class="sumr"><span class="num">${p} אנשים</span><button type="button" class="icon sm" data-cat="${esc(g.id)}" aria-label="עריכת הקטגוריה ${esc(SI.get(g.id).label)}">✎</button></span></summary><ul class="items">${arr.map(x => guestRow(g, x)).join('') || `<li class="empty">אין עדיין מוזמנים בקטגוריה. <button type="button" class="link" data-addin="${esc(g.id)}">הוספת מוזמן</button></li>`}</ul></details>`;
+    }).join('');
+    return `<section class="side" aria-label="${esc(sideName(sd))}"><div class="side-h"><h2><span class="sdot ${sd}"></span>${esc(sideName(sd))}</h2><span class="num muted">${sp} אנשים</span></div>
+      ${cats || (filtering ? '<p class="empty">אין תוצאות בצד הזה</p>' : '<p class="empty">עדיין אין קטגוריות בצד הזה</p>')}
+      <button type="button" class="btn ghost addcat" data-newcat="${sd}">+ קטגוריה חדשה ב${sd === 'bride' ? 'צד הכלה' : 'צד החתן'}</button></section>`;
+  }).join('');
+  $('gList').innerHTML = html;
   $('gCount').textContent = `${n} רשומות · ${ppl} אנשים`;
 }
 let rq = 0;
 function renderHeader() {
   const st = S.settings, names = [st.groom, st.bride].filter(Boolean).join(' & ');
-  $('couple').textContent = names || 'החתונה שלנו';
+  $('couple').textContent = names;
   let cd = '';
   if (st.date) { const days = Math.ceil((new Date(st.date + 'T00:00:00') - new Date()) / 864e5); cd = days > 0 ? `עוד ${days} ימים לחתונה` : days === 0 ? 'היום החתונה! מזל טוב' : 'מזל טוב!'; }
-  $('countdown').textContent = cd;
+  $('countdown').textContent = cd ? (names ? ' · ' : '') + cd : '';
 }
 function renderAll() { cancelAnimationFrame(rq); rq = requestAnimationFrame(() => { renderHeader(); renderSummary(); renderExpenses(); renderGuests(); }); }
 
@@ -258,44 +285,97 @@ $('eDel').addEventListener('click', async () => {
 });
 
 /* ---------- guest dialog ---------- */
-let editG = null;
+let editG = null, gSideSel = 'groom';
+const setSeg = (id, v) => $(id).querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x.dataset.v === v));
+function fillCatSelect(sd, selId) {
+  const SI = sideInfo(), list = S.groups.filter(g => SI.get(g.id)?.side === sd);
+  $('hCat').innerHTML = list.map(g => `<option value="${esc(g.id)}" ${g.id === selId ? 'selected' : ''}>${esc(SI.get(g.id).label)}</option>`).join('') + '<option value="__new">+ קטגוריה חדשה…</option>';
+  if (!list.length) $('hCat').value = '__new';
+  $('hNewWrap').hidden = $('hCat').value !== '__new';
+}
 function openG(gid, hid) {
-  const grp = S.groups.find(g => g.id === gid);
+  const grp = S.groups.find(g => g.id === gid), SI = sideInfo();
   editG = grp && hid ? {gid, ...grp.guests.find(x => x.id === hid)} : null;
   const x = editG || {n: '', ph: '', q: 1, e: null, h: 0, k: 0, m: false, gid: gid || ''};
   $('gDlgT').textContent = editG ? 'עריכת מוזמן' : 'מוזמן חדש';
-  $('gcatList').innerHTML = S.groups.map(g => `<option value="${esc(g.name)}">`).join('');
-  $('hCat').value = S.groups.find(g => g.id === x.gid)?.name || '';
+  gSideSel = SI.get(x.gid)?.side || pill('gSide') || 'groom';
+  $('hSide').innerHTML = ['groom', 'bride'].map(v => `<button type="button" role="radio" data-v="${v}">${v === 'groom' ? 'צד החתן' : 'צד הכלה'}${S.settings[v] ? ' · ' + esc(S.settings[v]) : ''}</button>`).join('');
+  setSeg('hSide', gSideSel); fillCatSelect(gSideSel, x.gid); $('hCatNew').value = '';
   $('hName').value = x.n; $('hPh').value = x.ph || ''; $('hQ').value = x.q ?? 1; $('hE').value = x.e ?? ''; $('hH').value = x.h || ''; $('hK').value = x.k || ''; $('hM').checked = !!x.m;
   $('gDel').hidden = !editG; $('gDel').textContent = 'מחיקה'; $('gDel').dataset.sure = '';
   $('gDlg').showModal();
 }
-const grpDoc = g => ({name: g.name, order: g.order, guests: g.guests});
+$('hSide').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; gSideSel = b.dataset.v; setSeg('hSide', gSideSel); fillCatSelect(gSideSel, ''); });
+$('hCat').addEventListener('change', () => { $('hNewWrap').hidden = $('hCat').value !== '__new'; if (!$('hNewWrap').hidden) $('hCatNew').focus(); });
+const grpDoc = g => { const i = sideInfo().get(g.id) || {side: g.side || 'groom', label: g.name}; g.side = i.side; g.name = i.label; return {name: g.name, side: g.side, order: g.order, guests: g.guests}; };
+function newGroup(name, side) {
+  const g = {id: 'gc' + Date.now().toString(36), name, side, order: Math.max(-1, ...S.groups.map(g => g.order || 0)) + 1, guests: []};
+  S.groups.push(g); return g;
+}
 $('gForm').addEventListener('submit', async ev => {
   ev.preventDefault();
-  const cname = $('hCat').value.trim() || 'ללא קטגוריה';
-  let to = S.groups.find(g => g.name.trim() === cname);
-  if (!to) { to = {id: 'gc' + Date.now().toString(36), name: cname, order: Math.max(-1, ...S.groups.map(g => g.order || 0)) + 1, guests: []}; S.groups.push(to); }
+  let to;
+  if ($('hCat').value === '__new') {
+    const nm = $('hCatNew').value.trim(); if (!nm) { $('hCatNew').focus(); note('נא לכתוב שם לקטגוריה החדשה'); return; }
+    const SI = sideInfo(); to = S.groups.find(g => SI.get(g.id).side === gSideSel && SI.get(g.id).label === nm) || newGroup(nm, gSideSel);
+  } else to = S.groups.find(g => g.id === $('hCat').value);
+  if (!to) return;
   const x = {id: editG?.id || 'h' + Date.now().toString(36), n: $('hName').value.trim(), ph: $('hPh').value.trim(), q: num($('hQ').value) ?? 1, e: num($('hE').value), h: num($('hH').value) || 0, k: num($('hK').value) || 0, m: $('hM').checked};
   $('gDlg').close();
   const from = editG ? S.groups.find(g => g.id === editG.gid) : null;
   if (from && from !== to) { from.guests = from.guests.filter(y => y.id !== x.id); to.guests = [...to.guests, x]; }
   else { const i = to.guests.findIndex(y => y.id === x.id); to.guests = i >= 0 ? to.guests.map(y => y.id === x.id ? x : y) : [...to.guests, x]; }
-  openCats.add(to.id); renderAll();
-  if (await save('guestgroups/' + to.id, grpDoc(to)) && from && from !== to) await save('guestgroups/' + from.id, grpDoc(from));
+  openCats.add(to.id);
+  const docTo = grpDoc(to), docFrom = from && from !== to ? grpDoc(from) : null; renderAll();
+  if (await save('guestgroups/' + to.id, docTo) && docFrom) await save('guestgroups/' + from.id, docFrom);
 });
 $('gDel').addEventListener('click', async () => {
   const b = $('gDel');
   if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחצו שוב'; return; }
-  const g = S.groups.find(y => y.id === editG.gid); $('gDlg').close(); g.guests = g.guests.filter(y => y.id !== editG.id); renderAll();
-  if (await save('guestgroups/' + g.id, grpDoc(g))) note('המוזמן נמחק');
+  const g = S.groups.find(y => y.id === editG.gid); $('gDlg').close(); g.guests = g.guests.filter(y => y.id !== editG.id);
+  const d = grpDoc(g); renderAll();
+  if (await save('guestgroups/' + g.id, d)) note('המוזמן נמחק');
 });
+
+/* ---------- category dialog ---------- */
+let editC = null, cSideSel = 'groom';
+function openCat(gid, side) {
+  const SI = sideInfo(); editC = gid ? S.groups.find(g => g.id === gid) : null;
+  cSideSel = editC ? SI.get(editC.id).side : (side || 'groom');
+  $('cDlgT').textContent = editC ? 'עריכת קטגוריה' : 'קטגוריה חדשה';
+  $('cName').value = editC ? SI.get(editC.id).label : '';
+  $('cSide').innerHTML = ['groom', 'bride'].map(v => `<button type="button" role="radio" data-v="${v}">${v === 'groom' ? 'צד החתן' : 'צד הכלה'}${S.settings[v] ? ' · ' + esc(S.settings[v]) : ''}</button>`).join('');
+  setSeg('cSide', cSideSel);
+  $('cDel').hidden = !editC; $('cDel').dataset.sure = ''; $('cDel').textContent = 'מחיקת הקטגוריה';
+  $('cDlg').showModal();
+}
+$('cSide').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; cSideSel = b.dataset.v; setSeg('cSide', cSideSel); });
+$('cForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const nm = $('cName').value.trim(); if (!nm) return;
+  const g = editC || newGroup(nm, cSideSel);
+  g.name = nm; g.side = cSideSel; $('cDlg').close(); openCats.add(g.id);
+  const d = {name: g.name, side: g.side, order: g.order, guests: g.guests}; renderAll();
+  await save('guestgroups/' + g.id, d);
+});
+$('cDel').addEventListener('click', async () => {
+  const b = $('cDel'), cnt = editC.guests.length;
+  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = cnt ? `זה ימחק גם ${cnt} מוזמנים. לחצו שוב` : 'בטוח? לחצו שוב'; return; }
+  const id = editC.id; $('cDlg').close(); S.groups = S.groups.filter(g => g.id !== id); renderAll();
+  if (await remove('guestgroups/' + id)) note('הקטגוריה נמחקה');
+});
+
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', ev => { if (ev.target === d) d.close(); }));
 
 /* ---------- events ---------- */
 $('eList').addEventListener('click', ev => { const b = ev.target.closest('[data-e]'); if (b) openE(b.dataset.e); });
-$('gList').addEventListener('click', ev => { const b = ev.target.closest('[data-h]'); if (b) openG(b.dataset.gid, b.dataset.h); });
+$('gList').addEventListener('click', ev => {
+  const c = ev.target.closest('[data-cat]'); if (c) { ev.preventDefault(); ev.stopPropagation(); openCat(c.dataset.cat); return; }
+  const nc = ev.target.closest('[data-newcat]'); if (nc) { openCat(null, nc.dataset.newcat); return; }
+  const ai = ev.target.closest('[data-addin]'); if (ai) { openG(ai.dataset.addin, null); return; }
+  const b = ev.target.closest('[data-h]'); if (b) openG(b.dataset.gid, b.dataset.h);
+});
 $('gList').addEventListener('toggle', ev => { const d = ev.target; if (d.dataset?.g) d.open ? openCats.add(d.dataset.g) : openCats.delete(d.dataset.g); }, true);
 $('eAdd').addEventListener('click', () => openE(null));
 $('gAdd').addEventListener('click', () => openG(null, null));
@@ -395,9 +475,9 @@ $('obForm').addEventListener('submit', async ev => {
   const settings = {...S.settings, groom: $('oGroom').value.trim(), bride: $('oBride').value.trim(), date: $('oDate').value || '', portions: num($('oPortions').value) || 0, avgGift: num($('oGift').value) || 0};
   const btn = $('obSubmit'); btn.disabled = true;
   try {
-    if (demo) { S.settings = settings; if (parsed) { S.expenses = parsed.expenses; S.groups = parsed.groups; } }
+    if (demo) { S.settings = settings; if (parsed) { const SI = sideInfo(parsed.groups, settings); parsed.groups.forEach(g => { const i = SI.get(g.id); g.side = i.side; g.name = i.label; }); S.expenses = parsed.expenses; S.groups = parsed.groups; } }
     else {
-      if (parsed) await replaceAll({...parsed, settings});
+      if (parsed) { const SI = sideInfo(parsed.groups, settings); parsed.groups.forEach(g => { const i = SI.get(g.id); g.side = i.side; g.name = i.label; }); await replaceAll({...parsed, settings}); }
       const {error} = await sb.from('items').upsert({user_id: uid, id: 'meta/settings', kind: 'meta', data: settings, updated_at: new Date().toISOString()}, {onConflict: 'user_id,id'});
       if (error) throw error;
       S.settings = settings; if (parsed) { S.expenses = []; S.groups = []; (await loadAll()).forEach(applyRow); }
