@@ -13,7 +13,8 @@ begin
   if not found then return null; end if;
   select data into s from items where user_id = r.user_id and id = 'meta/settings';
   return json_build_object('n', r.guest->>'n', 'q', r.guest->'q', 'e', r.guest->'e', 'rn', r.guest->>'rn', 'rt', r.guest->>'rt',
-    'groom', s->>'groom', 'bride', s->>'bride', 'date', s->>'date', 'time', s->>'time', 'venue', s->>'venue');
+    'groom', s->>'groom', 'bride', s->>'bride', 'date', s->>'date', 'time', s->>'time', 'venue', s->>'venue',
+    'inv', (select data from items where user_id = r.user_id and id = 'meta/invite'));
 end $$;
 
 -- שמירת התשובה של האורח: רק כמה מגיעים והערה

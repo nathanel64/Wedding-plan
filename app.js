@@ -7,7 +7,7 @@ const money = n => '₪' + nf.format(Math.round((n || 0) * 100) / 100);
 const M = n => `<span class="num">${esc(money(n))}</span>`;
 const num = v => { if (v === '' || v == null) return null; const x = Number(v); return isFinite(x) ? x : null; };
 
-const blankS = () => ({settings: {avgGift: 450, portions: 0}, expenses: [], groups: [], seating: {tables: []}, timeline: {items: []}, tasks: []});
+const blankS = () => ({settings: {avgGift: 450, portions: 0}, expenses: [], groups: [], seating: {tables: []}, timeline: {items: []}, tasks: [], invite: {}});
 let S = blankS();
 let sb = null, uid = null, toastT = 0, ro = false;
 const note = (t, ms = 2600) => { $('note').textContent = t || ''; clearTimeout(toastT); if (t && ms) toastT = setTimeout(() => $('note').textContent = '', ms); };
@@ -209,7 +209,7 @@ function renderAll() {
   cancelAnimationFrame(rq);
   rq = requestAnimationFrame(() => {
     seatCache = null;
-    for (const f of [renderHeader, renderSummary, renderSoon, renderExpenses, renderGuests, renderSeating, renderMore, renderDay, renderTasks, renderVendors]) {
+    for (const f of [renderHeader, renderSummary, renderSoon, renderExpenses, renderGuests, renderSeating, renderMore, renderDay, renderTasks, renderVendors, renderInvite]) {
       try { f(); } catch (e) { console.error(e); }
     }
     persistCache();
@@ -272,6 +272,7 @@ function applyRow(r) {
   else if (k === 'guestgroups') { const g = {...d, id: key, guests: [...(d.guests || [])]}, i = S.groups.findIndex(x => x.id === key); i >= 0 ? S.groups[i] = g : S.groups.push(g); S.groups.sort((a, b) => (a.order || 0) - (b.order || 0)); }
   else if (k === 'meta' && key === 'seating') S.seating = {tables: [...(d.tables || [])]};
   else if (k === 'meta' && key === 'timeline') S.timeline = {items: [...(d.items || [])]};
+  else if (k === 'meta' && key === 'invite') S.invite = {...d};
   else if (k === 'tasks') { const t = {...d, id: key}, i = S.tasks.findIndex(x => x.id === key); i >= 0 ? S.tasks[i] = t : S.tasks.push(t); }
 }
 function dropRow(id) {
@@ -538,7 +539,7 @@ $('setForm').addEventListener('submit', async ev => {
 
 /* views + tabs: 5 tabs in the bar, the rest open from "עוד" */
 const tabs = ['summary', 'expenses', 'guests', 'seating', 'more'];
-const views = [...tabs, 'day', 'tasks', 'vendors'];
+const views = [...tabs, 'day', 'tasks', 'vendors', 'invite'];
 const tabOf = v => tabs.includes(v) ? v : 'more';
 let current = 'summary';
 const FAB = {expenses: () => openE(null), guests: () => openG(null, null), seating: () => openTable(null), tasks: () => openTask(null), day: () => openTl(null), vendors: () => openE(null)};
@@ -547,12 +548,13 @@ function show(name) {
   for (const v of views) $(v).hidden = v !== name;
   for (const t of tabs) { const on = t === tabOf(name), b = $('t-' + t); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
   $('fab').hidden = ro || !FAB[name];
+  if (name === 'invite' && typeof renderInvite === 'function') { invDraft = null; renderInvite(); }
   if (typeof updateBack === 'function') updateBack();
   $('fab').setAttribute('aria-label', {expenses: 'הוספת הוצאה', guests: 'הוספת מוזמן', seating: 'הוספת שולחן', tasks: 'הוספת משימה', day: 'הוספת פריט ללו״ז', vendors: 'הוספת ספק'}[name] || 'הוספה');
 }
 const go = v => { history.replaceState(null, '', '#' + v); show(v); scrollTo({top: 0}); };
 /* "back" button: remembers where you came from (and the scroll position) when you open a list from a card */
-const VIEW_NAMES = {summary: 'סיכום', expenses: 'הוצאות', guests: 'מוזמנים', seating: 'הושבה', more: 'עוד', day: 'יום האירוע', tasks: 'משימות', vendors: 'ספקים'};
+const VIEW_NAMES = {summary: 'סיכום', expenses: 'הוצאות', guests: 'מוזמנים', seating: 'הושבה', more: 'עוד', day: 'יום האירוע', tasks: 'משימות', vendors: 'ספקים', invite: 'הזמנה'};
 let backTo = null;
 function goFrom(view) { backTo = {v: current, y: scrollY}; go(view); }
 function updateBack() {
@@ -874,6 +876,7 @@ $('vQ').addEventListener('input', renderVendors);
 function renderMore() {
   const openT = S.tasks.filter(t => !t.done).length, late = S.tasks.filter(t => !t.done && t.d && t.d < todayStr()).length;
   const tiles = [
+    ['invite', 'i-mail', 'הזמנה לחתונה', S.invite?.updated ? 'ההזמנה מוכנה · עריכה והורדה' : 'עיצוב הזמנה או העלאת הזמנה מוכנה'],
     ['day', 'i-cal', 'יום האירוע', 'לו״ז, תשלומים ביום האירוע וטלפונים'],
     ['tasks', 'i-check', 'משימות', openT ? `${openT} פתוחות${late ? ` · ${late} באיחור` : ''}` : 'צ׳קליסט לקראת החתונה'],
     ['vendors', 'i-phone', 'ספקים וטלפונים', `${S.expenses.filter(e => e.cp).length} ספקים עם טלפון`],
@@ -884,7 +887,7 @@ function renderMore() {
 $('moreTiles').addEventListener('click', ev => {
   const b = ev.target.closest('[data-tile]'); if (!b) return;
   const k = b.dataset.tile;
-  if (['day', 'tasks', 'vendors'].includes(k)) goFrom(k);
+  if (['day', 'tasks', 'vendors', 'invite'].includes(k)) goFrom(k);
   else if (k === 'export') exportXlsx();
   else if (k === 'share') openShare();
   else if (k === 'profile') openProfile(false);
@@ -975,9 +978,10 @@ async function initRsvp(tok) {
   if (error || !data) { box.innerHTML = '<img class="logo-lg" src="logo-mark.svg" alt="" width="96" height="72"><h1>הקישור לא נמצא</h1><p class="muted">ייתכן שהוא הועתק חלקית. בקשו מהזוג לשלוח אותו שוב.</p>'; return; }
   const d = data, answered = d.e != null && d.rt;
   const draw = (msg) => {
-    box.innerHTML = `<img class="logo-lg" src="logo-mark.svg" alt="" width="96" height="72">
+    const inv = d.inv ? {...invDefaults(), ...d.inv} : null, st = {groom: d.groom, bride: d.bride, date: d.date, time: d.time, venue: d.venue};
+    box.innerHTML = `${inv ? (inv.mode === 'upload' && inv.img ? `<img class="rsvp-inv" src="${esc(inv.img)}" alt="ההזמנה לחתונה">` : '<canvas class="rsvp-inv" id="rsvpInv" width="1080" height="1350" role="img" aria-label="ההזמנה לחתונה"></canvas>') : '<img class="logo-lg" src="logo-mark.svg" alt="" width="96" height="72">'}
       <h1>${esc(d.groom || '')}${d.groom && d.bride ? ' & ' : ''}${esc(d.bride || '')} מתחתנים!</h1>
-      <p class="rsvp-when">${esc(fmtD(d.date, true))}${d.time ? `<br>קבלת פנים ${esc(d.time)}` : ''}${d.venue ? `<br>${esc(d.venue)}` : ''}</p>
+      <p class="rsvp-when">${esc(fmtD(d.date, true))}${hebDate(d.date) ? `<br><small>${esc(hebDate(d.date))}</small>` : ''}${d.time ? `<br>קבלת פנים ${esc(d.time)}` : ''}${d.venue ? `<br>${esc(d.venue)}` : ''}</p>
       <p class="rsvp-hi">שלום ${esc(d.n)}, נשמח לדעת אם תגיעו</p>
       ${msg ? `<p class="calc">${esc(msg)}</p>` : ''}
       <form id="rsvpForm" class="rsvp-form">
@@ -990,6 +994,7 @@ async function initRsvp(tok) {
         <button class="btn pri wide" type="submit">${d.rt ? 'עדכון התשובה' : 'שליחת התשובה'}</button>
         <p class="err" id="rsvpErr" role="alert"></p>
       </form>`;
+    if (inv && box.querySelector('#rsvpInv')) loadInvFonts().then(() => drawInvite(box.querySelector('#rsvpInv'), inv, st));
     const yes = () => box.querySelector('#rsvpYes [aria-checked=true]')?.dataset.v !== '0';
     const sync = () => { box.querySelector('#rsvpCntWrap').hidden = !yes(); };
     box.querySelector('#rsvpYes').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; box.querySelectorAll('#rsvpYes [role=radio]').forEach(x => x.setAttribute('aria-checked', x === b)); sync(); });
@@ -1019,6 +1024,228 @@ async function initShared(tok) {
   };
   await load(); setInterval(load, 60000);
 }
+
+/* ---------- wedding invitation: designer, upload, download ---------- */
+const INV_THEMES = {
+  wine: {name: 'בורדו וזהב', bg: '#fbf6f1', ink: '#5a1630', acc: '#b0812a', soft: '#f1dde1', mute: '#8a6670'},
+  sage: {name: 'ירוק מרווה', bg: '#f6f7f1', ink: '#2f4a3a', acc: '#a8873f', soft: '#dce6d6', mute: '#6b7d70'},
+  navy: {name: 'כחול לילה', bg: '#f6f6f9', ink: '#1d2a4a', acc: '#b38c34', soft: '#dfe4f0', mute: '#69728a'},
+  blush: {name: 'ורוד עדין', bg: '#fdf5f4', ink: '#7a3446', acc: '#c49a5c', soft: '#f7dde0', mute: '#9a7179'},
+};
+const INV_TPLS = {classic: 'קלאסי', floral: 'פרחוני', arch: 'קשת מודרנית'};
+const invDefaults = () => ({mode: 'design', tpl: 'classic', theme: 'wine', open: 'בשמחה ובהודיה לה׳', gp: '', bp: '', line: 'שמחים להזמינכם להשתתף בשמחת נישואי ילדינו', chup: '', addr: '', close: 'נשמח לראותכם בשמחתנו'});
+const invOf = () => ({...invDefaults(), ...(S.invite || {})});
+
+/* Hebrew date in letters, e.g. י״ב בסיוון תשפ״ז */
+function gem(n) {
+  const ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'], tens = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'], hund = ['', 'ק', 'ר', 'ש', 'ת', 'תק', 'תר', 'תש', 'תת', 'תתק'];
+  let s = hund[Math.floor(n / 100)] || ''; n %= 100;
+  if (n === 15) s += 'טו'; else if (n === 16) s += 'טז'; else s += tens[Math.floor(n / 10)] + ones[n % 10];
+  return s.length > 1 ? s.slice(0, -1) + '״' + s.slice(-1) : s + '׳';
+}
+function hebDate(d) {
+  if (!d) return '';
+  try {
+    const p = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {day: 'numeric', month: 'long', year: 'numeric'}).formatToParts(new Date(d + 'T12:00:00'));
+    const get = t => p.find(x => x.type === t)?.value || '';
+    return `${gem(+get('day'))} ב${get('month').replace(/^ב/, '')} ${gem(+get('year') % 1000)}`;
+  } catch (e) { return ''; }
+}
+
+/* one drawing routine for preview, thumbnails, download and the guests' RSVP page */
+const SERIF = '"Frank Ruhl Libre", "David", serif', SANS = 'Heebo, Arial, sans-serif';
+function wrapText(ctx, text, maxW) {
+  const words = String(text).split(/\s+/), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur); return lines;
+}
+function drawRings(ctx, x, y, u, col) {
+  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5 * u;
+  ctx.beginPath(); ctx.arc(x - 20 * u, y, 30 * u, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + 20 * u, y, 30 * u, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x + 20 * u, y - 44 * u); ctx.lineTo(x + 27 * u, y - 37 * u); ctx.lineTo(x + 20 * u, y - 30 * u); ctx.lineTo(x + 13 * u, y - 37 * u); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function sprig(ctx, x, y, ang, s, stem, leaf, berry) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(s, s);
+  ctx.strokeStyle = stem; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(90, -10, 190, -60); ctx.stroke();
+  for (let i = 0; i < 7; i++) {
+    const t = (i + 1) / 8, px = 190 * t, py = -60 * t * t - 10 * t * (1 - t) * 2;
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.translate(px, py); ctx.rotate(side * 0.75 - 0.25); ctx.fillStyle = leaf; ctx.globalAlpha = 0.85 - i * 0.05;
+      ctx.beginPath(); ctx.ellipse(side * 14, 0, 20 - i, 7.5 - i * 0.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+  }
+  ctx.fillStyle = berry; ctx.globalAlpha = 0.9;
+  for (const [bx, by, r] of [[196, -64, 7], [178, -74, 5], [205, -48, 5]]) { ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+function drawInvite(canvas, inv, st) {
+  const ctx = canvas.getContext('2d'), W = canvas.width, H = canvas.height, u = W / 1080;
+  const T = INV_THEMES[inv.theme] || INV_THEMES.wine, tpl = inv.tpl || 'classic';
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  let ink = T.ink, acc = T.acc, mute = T.mute, box = {x: 120 * u, y: 150 * u, w: 840 * u, h: 1060 * u};
+  if (tpl === 'arch') {
+    ctx.fillStyle = T.ink; ctx.fillRect(0, 0, W, H);
+    // arch window
+    const ax = 120 * u, aw = 840 * u, ay = 110 * u, ah = 1150 * u, r = aw / 2;
+    ctx.fillStyle = T.bg; ctx.beginPath(); ctx.moveTo(ax, ay + r); ctx.arc(ax + r, ay + r, r, Math.PI, 0); ctx.lineTo(ax + aw, ay + ah); ctx.lineTo(ax, ay + ah); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = acc; ctx.lineWidth = 2 * u; const i2 = 22 * u, r2 = r - i2;
+    ctx.beginPath(); ctx.moveTo(ax + i2, ay + r); ctx.arc(ax + r, ay + r, r2, Math.PI, 0); ctx.lineTo(ax + aw - i2, ay + ah - i2); ctx.lineTo(ax + i2, ay + ah - i2); ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = acc; ctx.font = `600 ${26 * u}px ${SANS}`; ctx.fillText('♦', W / 2, ay + ah + 60 * u);
+    box = {x: ax + 70 * u, y: ay + 160 * u, w: aw - 140 * u, h: ah - 240 * u};
+    drawRings(ctx, W / 2, ay + 105 * u, u * 0.9, acc);
+  } else {
+    ctx.fillStyle = T.bg; ctx.fillRect(0, 0, W, H);
+    if (tpl === 'floral') {
+      for (const [cx, cy, rr] of [[W, 0, 520], [0, H, 560], [W * 0.1, 0, 260]]) {
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr * u); g.addColorStop(0, T.soft); g.addColorStop(1, T.bg + '00');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+      sprig(ctx, W - 10 * u, 40 * u, Math.PI * 0.86, u * 1.15, T.mute, T.ink + 'cc', acc);
+      sprig(ctx, W - 40 * u, 10 * u, Math.PI * 0.68, u * 0.85, T.mute, acc, T.ink);
+      sprig(ctx, 10 * u, H - 40 * u, -Math.PI * 0.14, u * 1.15, T.mute, T.ink + 'cc', acc);
+      sprig(ctx, 40 * u, H - 10 * u, -Math.PI * 0.32, u * 0.85, T.mute, acc, T.ink);
+      box = {x: 150 * u, y: 250 * u, w: 780 * u, h: 860 * u};
+    } else {
+      ctx.strokeStyle = acc; ctx.lineWidth = 3 * u; ctx.strokeRect(44 * u, 44 * u, W - 88 * u, H - 88 * u);
+      ctx.lineWidth = 1.2 * u; ctx.strokeRect(62 * u, 62 * u, W - 124 * u, H - 124 * u);
+      for (const [cx, cy] of [[62, 62], [W / u - 62, 62], [62, H / u - 62], [W / u - 62, H / u - 62]]) { ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(cx * u, cy * u, 6 * u, 0, Math.PI * 2); ctx.fill(); }
+      drawRings(ctx, W / 2, 175 * u, u, acc);
+      box = {x: 130 * u, y: 250 * u, w: 820 * u, h: 990 * u};
+    }
+  }
+  // text stack
+  const groom = st.groom || 'החתן', bride = st.bride || 'הכלה';
+  const dateL = st.date ? new Date(st.date + 'T12:00:00').toLocaleDateString('he-IL', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) : '';
+  const timeL = [st.time ? `קבלת פנים ${st.time}` : '', inv.chup ? `חופה ${inv.chup}` : ''].filter(Boolean).join('  ·  ');
+  let k = 1, items, nameSize, oneLine;
+  for (;;) {
+    items = [];
+    const add = (txt, font, color, size, extra) => { if (txt) items.push({txt, font, color, size: size * u * k, ...extra}); };
+    const F = (w, sz, fam) => `${w} ${sz * u * k}px ${fam}`;
+    add(inv.open, F(500, 30, SANS), acc, 30);
+    if (inv.gp || inv.bp) items.push({parents: true, size: 34 * u * k});
+    add(inv.line, F(500, 40, SERIF), ink, 40, {wrap: true});
+    items.push({names: true});
+    items.push({divider: true, size: 30 * u * k});
+    add(dateL, F(700, 46, SERIF), ink, 46);
+    add(hebDate(st.date), F(400, 32, SANS), mute, 32);
+    add(timeL, F(500, 34, SANS), ink, 34);
+    add(st.venue, F(700, 54, SERIF), ink, 54);
+    add(inv.addr, F(400, 30, SANS), mute, 30);
+    add(inv.close, `italic ${F(500, 38, SERIF)}`, acc, 38);
+    nameSize = 128 * u * k; ctx.font = `900 ${nameSize}px ${SERIF}`;
+    oneLine = ctx.measureText(`${groom} & ${bride}`).width <= box.w;
+    for (const it of items) {
+      if (it.names) it.h = oneLine ? nameSize * 1.15 : nameSize * 2.7;
+      else if (it.parents) it.h = it.size * 1.4;
+      else if (it.divider) it.h = it.size;
+      else { ctx.font = it.font; it.lines = it.wrap ? wrapText(ctx, it.txt, box.w) : [it.txt]; it.h = it.lines.length * it.size * 1.35; }
+    }
+    const need = items.reduce((s, it) => s + it.h, 0) + 20 * u * (items.length - 1);
+    if (need <= box.h || k <= 0.55) break;
+    k -= 0.04;
+  }
+  const sum = items.reduce((s, it) => s + it.h, 0), gap = Math.max(14 * u, Math.min(58 * u, (box.h - sum) / (items.length + 1)));
+  let y = box.y + Math.max(0, (box.h - sum - gap * (items.length - 1)) / 2);
+  const cx = box.x + box.w / 2;
+  for (const it of items) {
+    if (it.names) {
+      ctx.fillStyle = ink; ctx.font = `900 ${nameSize}px ${SERIF}`;
+      if (oneLine) {
+        // draw groom, & , bride so the ampersand can take the accent colour
+        ctx.font = `900 ${nameSize}px ${SERIF}`; const wg = ctx.measureText(groom).width, wb = ctx.measureText(bride).width;
+        ctx.font = `500 ${nameSize * 0.7}px ${SERIF}`; const wa = ctx.measureText(' & ').width, tot = wg + wa + wb;
+        const base = y + nameSize * 0.92; let right = cx + tot / 2;
+        ctx.textAlign = 'right'; ctx.font = `900 ${nameSize}px ${SERIF}`; ctx.fillStyle = ink; ctx.fillText(groom, right, base); right -= wg;
+        ctx.font = `500 ${nameSize * 0.7}px ${SERIF}`; ctx.fillStyle = acc; ctx.fillText(' & ', right, base); right -= wa;
+        ctx.font = `900 ${nameSize}px ${SERIF}`; ctx.fillStyle = ink; ctx.fillText(bride, right, base); ctx.textAlign = 'center';
+      } else {
+        ctx.fillText(groom, cx, y + nameSize * 0.92);
+        ctx.fillStyle = acc; ctx.font = `500 ${nameSize * 0.6}px ${SERIF}`; ctx.fillText('&', cx, y + nameSize * 1.62);
+        ctx.fillStyle = ink; ctx.font = `900 ${nameSize}px ${SERIF}`; ctx.fillText(bride, cx, y + nameSize * 2.55);
+      }
+    } else if (it.parents) {
+      ctx.font = `500 ${it.size}px ${SANS}`; ctx.fillStyle = ink;
+      const base = y + it.size;
+      if (inv.gp && inv.bp) { ctx.textAlign = 'right'; ctx.fillText(inv.gp, box.x + box.w, base); ctx.textAlign = 'left'; ctx.fillText(inv.bp, box.x, base); ctx.textAlign = 'center'; }
+      else ctx.fillText(inv.gp || inv.bp, cx, base);
+    } else if (it.divider) {
+      const my = y + it.size / 2; ctx.strokeStyle = acc; ctx.lineWidth = 1.5 * u;
+      ctx.beginPath(); ctx.moveTo(cx - 150 * u, my); ctx.lineTo(cx - 18 * u, my); ctx.moveTo(cx + 18 * u, my); ctx.lineTo(cx + 150 * u, my); ctx.stroke();
+      ctx.fillStyle = acc; ctx.beginPath(); ctx.moveTo(cx, my - 8 * u); ctx.lineTo(cx + 8 * u, my); ctx.lineTo(cx, my + 8 * u); ctx.lineTo(cx - 8 * u, my); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.font = it.font; ctx.fillStyle = it.color;
+      it.lines.forEach((l, i) => ctx.fillText(l, cx, y + it.size * (1 + i * 1.35)));
+    }
+    y += it.h + gap;
+  }
+}
+let invFontsReady = null;
+function loadInvFonts() {
+  if (!invFontsReady) invFontsReady = Promise.all(['900 64px "Frank Ruhl Libre"', '500 40px "Frank Ruhl Libre"', '700 40px "Frank Ruhl Libre"', '500 30px Heebo', '400 30px Heebo'].map(f => document.fonts?.load(f).catch(() => {}))).catch(() => {});
+  return invFontsReady;
+}
+
+/* editor */
+let invDraft = null;
+function renderInvite() {
+  if (!$('invite') || $('invite').hidden && invDraft) return;
+  if (!invDraft) invDraft = invOf();
+  const d = invDraft;
+  $('invMode').querySelectorAll('[role=radio]').forEach(b => b.setAttribute('aria-checked', b.dataset.v === d.mode));
+  $('invDesign').hidden = d.mode !== 'design'; $('invUpload').hidden = d.mode !== 'upload';
+  const useImg = d.mode === 'upload' && d.img;
+  $('invImg').hidden = !useImg; $('invCanvas').hidden = !!useImg;
+  if (useImg) $('invImg').src = d.img;
+  $('invUpEmpty').hidden = !!d.img;
+  for (const [k, v] of Object.entries({iOpen: 'open', iGp: 'gp', iBp: 'bp', iLine: 'line', iChup: 'chup', iAddr: 'addr', iClose: 'close'})) if (document.activeElement !== $(k)) $(k).value = d[v] || '';
+  $('invTpl').innerHTML = Object.entries(INV_TPLS).map(([k, n]) => `<button type="button" class="tplbtn" role="radio" aria-checked="${d.tpl === k}" data-tpl="${k}"><canvas width="216" height="270" data-thumb="${k}"></canvas><span>${esc(n)}</span></button>`).join('');
+  $('invTheme').innerHTML = Object.entries(INV_THEMES).map(([k, t]) => `<button type="button" class="sw" role="radio" aria-checked="${d.theme === k}" data-theme="${k}" aria-label="${esc(t.name)}" title="${esc(t.name)}"><i style="background:${t.ink}"></i><i style="background:${t.acc}"></i></button>`).join('');
+  loadInvFonts().then(() => {
+    if (!useImg) drawInvite($('invCanvas'), d, S.settings);
+    $('invTpl').querySelectorAll('[data-thumb]').forEach(c => drawInvite(c, {...d, tpl: c.dataset.thumb}, S.settings));
+  });
+}
+function invRead() {
+  for (const [k, v] of Object.entries({iOpen: 'open', iGp: 'gp', iBp: 'bp', iLine: 'line', iChup: 'chup', iAddr: 'addr', iClose: 'close'})) invDraft[v] = $(k).value.trim();
+}
+$('invForm').addEventListener('input', () => { invRead(); loadInvFonts().then(() => drawInvite($('invCanvas'), invDraft, S.settings)); });
+$('invForm').addEventListener('submit', ev => ev.preventDefault());
+$('invMode').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; invRead(); invDraft.mode = b.dataset.v; renderInvite(); });
+$('invTpl').addEventListener('click', ev => { const b = ev.target.closest('[data-tpl]'); if (!b) return; invRead(); invDraft.tpl = b.dataset.tpl; renderInvite(); });
+$('invTheme').addEventListener('click', ev => { const b = ev.target.closest('[data-theme]'); if (!b) return; invRead(); invDraft.theme = b.dataset.theme; renderInvite(); });
+$('invProfile').addEventListener('click', () => openProfile(false));
+$('invFile').addEventListener('change', async () => {
+  const f = $('invFile').files[0]; if (!f) return;
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+    const sc = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    invRead(); invDraft.img = c.toDataURL('image/jpeg', 0.85); invDraft.mode = 'upload'; renderInvite();
+    note('התמונה נטענה. לחצו "שמירה" כדי לשמור');
+  } catch (e) { note('לא הצלחתי לקרוא את התמונה'); }
+});
+$('invSave').addEventListener('click', async () => {
+  if (ro) return; invRead(); S.invite = {...invDraft, updated: new Date().toISOString()};
+  await save('meta/invite', S.invite);
+});
+async function invBlob() {
+  const d = invDraft || invOf();
+  if (d.mode === 'upload' && d.img) return await (await fetch(d.img)).blob();
+  await loadInvFonts(); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; drawInvite(c, d, S.settings);
+  return await new Promise(r => c.toBlob(r, 'image/png'));
+}
+$('invDl').addEventListener('click', async () => {
+  const b = await invBlob(), a = document.createElement('a'); a.href = URL.createObjectURL(b);
+  a.download = `הזמנה-${S.settings.groom || ''}-${S.settings.bride || ''}.${b.type.includes('png') ? 'png' : 'jpg'}`; document.body.appendChild(a); a.click(); a.remove();
+});
+$('invShare').addEventListener('click', async () => {
+  const b = await invBlob(), file = new File([b], `invitation.${b.type.includes('png') ? 'png' : 'jpg'}`, {type: b.type});
+  if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: 'הזמנה לחתונה'}); } catch (e) {} }
+  else { note('השיתוף לא נתמך בדפדפן הזה. הורידו את התמונה ושלחו אותה'); }
+});
 
 /* ---------- start ---------- */
 const screen = n => { for (const x of ['login', 'setup', 'onboard', 'app', 'reset', 'rsvp']) $(x).hidden = x !== n; };

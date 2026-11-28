@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="WedPlan">
 <meta name="application-name" content="WedPlan">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -260,6 +260,54 @@
       </section>
     </section>
 
+    <!-- invitation -->
+    <section id="invite" role="tabpanel" hidden>
+      <div class="head"><h1 class="title">הזמנה לחתונה</h1></div>
+      <div class="seg" role="radiogroup" aria-label="סוג ההזמנה" id="invMode">
+        <button type="button" role="radio" data-v="design">עיצוב באתר</button>
+        <button type="button" role="radio" data-v="upload">הזמנה מוכנה שלי</button>
+      </div>
+      <div class="invgrid">
+        <div class="invprev card">
+          <canvas id="invCanvas" width="1080" height="1350" role="img" aria-label="תצוגה של ההזמנה"></canvas>
+          <img id="invImg" alt="ההזמנה שהועלתה" hidden>
+        </div>
+        <div class="invside">
+          <div id="invDesign">
+            <h3>סגנון</h3>
+            <div class="tplpick" id="invTpl" role="radiogroup" aria-label="סגנון"></div>
+            <h3>צבעים</h3>
+            <div class="swatches" id="invTheme" role="radiogroup" aria-label="צבעים"></div>
+            <h3>טקסט</h3>
+            <form class="invform" id="invForm">
+              <label>שורת פתיחה<input id="iOpen" placeholder="בשמחה ובהודיה לה׳"></label>
+              <div class="row2">
+                <label>הורי החתן<input id="iGp" placeholder="למשל: רחל ויוסי סיאני"></label>
+                <label>הורי הכלה<input id="iBp" placeholder="שמות הורי הכלה"></label>
+              </div>
+              <label>משפט הזמנה<input id="iLine"></label>
+              <div class="row2">
+                <label>שעת חופה<input type="time" id="iChup"></label>
+                <label>כתובת האולם<input id="iAddr" placeholder="למשל: מושב באר טוביה"></label>
+              </div>
+              <label>שורת סיום<input id="iClose"></label>
+            </form>
+            <p class="muted sm">השמות, התאריך (כולל התאריך העברי), שעת קבלת הפנים ושם המקום נלקחים מפרטי החתונה. <button type="button" class="link" id="invProfile">עריכת פרטי החתונה</button></p>
+          </div>
+          <div id="invUpload" hidden>
+            <label class="file"><input type="file" id="invFile" accept="image/*"><span>בחירת תמונה של ההזמנה</span></label>
+            <p class="muted sm" id="invUpEmpty">אפשר להעלות צילום או קובץ תמונה של הזמנה שעיצבתם במקום אחר.</p>
+          </div>
+          <div class="acts left">
+            <button type="button" class="btn pri" id="invSave">שמירה</button>
+            <button type="button" class="btn ghost" id="invDl"><svg><use href="#i-down"/></svg>הורדה כתמונה</button>
+            <button type="button" class="btn wa" id="invShare"><svg><use href="#i-share"/></svg>שיתוף</button>
+          </div>
+          <p class="muted sm">אחרי שמירה, ההזמנה מופיעה לאורחים בראש דף אישור ההגעה שנשלח להם ב-WhatsApp.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- tasks -->
     <section id="tasks" role="tabpanel" hidden>
       <div class="head"><h1 class="title">משימות</h1></div>
@@ -467,6 +515,7 @@
   <symbol id="i-check" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12.5l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 3h3l1.5 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 </svg>
 

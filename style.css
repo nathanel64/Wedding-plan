@@ -326,3 +326,22 @@ button.kpi:active{transform:scale(.98)}
 
 .backbtn{justify-self:start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px 8px 18px;border-radius:999px;border:1px solid var(--line);background:var(--solid);color:var(--rose);font:inherit;font-weight:700;cursor:pointer;box-shadow:var(--shadow);position:sticky;top:calc(var(--hdr,76px) + 8px);z-index:6}
 .backbtn span:first-child{font-size:1.15rem;line-height:1}
+
+/* invitation designer */
+.invgrid{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:20px;align-items:start}
+.invprev{padding:12px;position:sticky;top:96px}
+.invprev canvas,.invprev img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 10px 30px #3a142422}
+.invside{display:grid;gap:10px}
+.invside h3{margin:6px 0 0}
+.tplpick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tplbtn{display:grid;gap:6px;padding:6px;border-radius:14px;border:2px solid var(--line);background:var(--solid);cursor:pointer;font:inherit;font-weight:700;font-size:.85rem;color:var(--ink)}
+.tplbtn canvas{width:100%;height:auto;border-radius:8px}
+.tplbtn[aria-checked=true]{border-color:var(--rose)}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:52px;height:52px;border-radius:50%;border:3px solid transparent;padding:4px;background:var(--solid);cursor:pointer;display:flex;overflow:hidden;box-shadow:var(--shadow)}
+.sw i{flex:1;height:100%}.sw i:first-child{border-radius:0 99px 99px 0}.sw i:last-child{border-radius:99px 0 0 99px}
+.sw[aria-checked=true]{border-color:var(--rose)}
+.invform{display:grid;gap:10px}
+.rsvp-inv{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 10px 30px #3a142422;margin-bottom:6px}
+.rsvp-when small{font-size:.9rem;color:var(--muted);font-weight:500}
+@media (max-width:760px){.invgrid{grid-template-columns:minmax(0,1fr)}.invprev{position:static}}
