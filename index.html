@@ -33,8 +33,27 @@
     <label>סיסמה<input type="password" id="lPass" autocomplete="current-password" minlength="6" required></label>
     <label id="lPass2Wrap" hidden>אימות סיסמה<input type="password" id="lPass2" autocomplete="new-password" minlength="6"></label>
     <button class="btn pri wide" type="submit" id="lSubmit">כניסה</button>
+    <button class="link" type="button" id="lForgot">שכחתי סיסמה</button>
     <p class="err" id="lErr" role="alert"></p>
   </form>
+</section>
+
+<!-- new password after reset link -->
+<section id="reset" class="center" hidden>
+  <form class="card auth" id="resetForm">
+    <img class="logo-lg" src="logo-mark.svg" alt="" width="96" height="72">
+    <h1>סיסמה חדשה</h1>
+    <p class="muted">בחרו סיסמה חדשה לחשבון</p>
+    <label>סיסמה חדשה<input type="password" id="rPass" autocomplete="new-password" minlength="6" required></label>
+    <label>אימות סיסמה<input type="password" id="rPass2" autocomplete="new-password" minlength="6" required></label>
+    <button class="btn pri wide" type="submit">שמירת הסיסמה</button>
+    <p class="err" id="rErr" role="alert"></p>
+  </form>
+</section>
+
+<!-- public RSVP page for guests -->
+<section id="rsvp" class="center" hidden>
+  <div class="card auth wide-card" id="rsvpBox" aria-live="polite"></div>
 </section>
 
 <!-- onboarding / profile -->
@@ -47,11 +66,21 @@
       <label>שם החתן<input id="oGroom" autocomplete="off" required></label>
       <label>שם הכלה<input id="oBride" autocomplete="off" required></label>
     </div>
-    <label>תאריך החתונה<input type="date" id="oDate"></label>
+    <div class="row2">
+      <label>תאריך החתונה<input type="date" id="oDate"></label>
+      <label>שעת קבלת פנים<input type="time" id="oTime"></label>
+    </div>
+    <label>מקום האירוע<input id="oVenue" placeholder="למשל: גני הצבי, באר טוביה"></label>
     <div class="row2">
       <label>מספר מנות משוער<input type="number" id="oPortions" inputmode="numeric" min="0" step="1" placeholder="למשל 500"></label>
       <label>מתנה ממוצעת לאורח ₪<input type="number" id="oGift" inputmode="numeric" min="0" step="10" placeholder="למשל 450"></label>
     </div>
+    <details class="msgbox">
+      <summary>נוסח הודעת ההזמנה ב-WhatsApp</summary>
+      <p class="muted sm">אפשר להשתמש ב: {שם} {חתן} {כלה} {תאריך} {שעה} {מקום} {קישור}. שורה עם פרט ריק לא תישלח.</p>
+      <textarea id="oMsg" rows="7"></textarea>
+      <button type="button" class="link" id="oMsgReset">החזרה לנוסח המקורי</button>
+    </details>
     <fieldset class="import">
       <legend>יש לכם כבר קובץ אקסל?</legend>
       <p class="muted sm">אפשר להעלות אותו ולהתחיל עם כל ההוצאות והמוזמנים. הקובץ צריך לכלול גיליון "רשימת הוצאות" ו/או "מוזמנים".</p>
@@ -74,7 +103,7 @@
 <!-- app -->
 <div id="app" hidden>
   <header class="bar">
-    <div class="brand"><img src="logo-mark.svg" alt="" width="44" height="33"><span><b class="wm sm" dir="ltr">Wed<span>Plan</span></b><small><span id="couple"></span><span id="countdown"></span></small></span></div>
+    <div class="brand"><img src="logo-mark.svg" alt="" width="44" height="33"><span><b class="wm sm" dir="ltr">Wed<span>Plan</span></b><small><span id="couple"></span><span id="countdown"></span></small></span><span class="chip c-open" id="roBadge" hidden>צפייה בלבד</span></div>
     <div class="tools-top">
       <button class="icon" id="fsDown" aria-label="הקטנת טקסט">א−</button>
       <button class="icon" id="fsUp" aria-label="הגדלת טקסט">א+</button>
@@ -112,6 +141,12 @@
           </div>
         </div>
       </div>
+
+      <section class="card" aria-labelledby="h-soon">
+        <h2 id="h-soon">בקרוב</h2>
+        <p class="muted sm">תשלומים ומשימות ל-30 הימים הקרובים, כולל מה שבאיחור</p>
+        <div id="soon"></div>
+      </section>
 
       <div class="grid2">
         <section class="card" aria-labelledby="h-bal">
@@ -174,6 +209,8 @@
           <button role="radio" data-v="kids" aria-checked="false">עם ילדים</button>
           <button role="radio" data-v="yes" aria-checked="false">אישרו</button>
           <button role="radio" data-v="nores" aria-checked="false">טרם ענו</button>
+          <button role="radio" data-v="unsent" aria-checked="false">לא נשלחה הזמנה</button>
+          <button role="radio" data-v="noseat" aria-checked="false">בלי שולחן</button>
           <button role="radio" data-v="no" aria-checked="false">לא מגיעים</button>
           <button role="radio" data-v="gift" aria-checked="false">נתנו מתנה</button>
           <button role="radio" data-v="nogift" aria-checked="false">בלי מתנה רשומה</button>
@@ -182,11 +219,68 @@
       <p class="count" id="gCount" aria-live="polite"></p>
       <div id="gList"></div>
     </section>
+
+    <!-- seating -->
+    <section id="seating" role="tabpanel" aria-labelledby="t-seating" hidden>
+      <div class="head">
+        <h1 class="title">סידורי הושבה</h1>
+        <div class="headbtns"><button class="btn ghost addbtn" id="tBulk">+ כמה שולחנות</button><button class="btn pri" id="tAdd"><svg><use href="#i-plus"/></svg>שולחן</button></div>
+      </div>
+      <div class="kpis" id="seatFigs"></div>
+      <p class="muted sm">לחצו על שולחן כדי להושיב בו מוזמנים. מוזמן שאישר הגעה נספר לפי מספר המאשרים, ומי שלא ענה נספר לפי כמות המוזמנים. מי שאמר שלא מגיע לא נספר.</p>
+      <div class="tables" id="tList"></div>
+    </section>
+
+    <!-- more -->
+    <section id="more" role="tabpanel" aria-labelledby="t-more" hidden>
+      <h1 class="title">עוד</h1>
+      <div class="tiles" id="moreTiles"></div>
+    </section>
+
+    <!-- event day -->
+    <section id="day" role="tabpanel" hidden>
+      <div class="head"><h1 class="title">יום האירוע</h1><a class="btn ghost" href="#more">חזרה</a></div>
+      <div class="card dayhero" id="dayHero"></div>
+      <section class="card" aria-labelledby="h-tl">
+        <div class="head"><h2 id="h-tl">לו״ז ליום החתונה</h2><button class="btn ghost addbtn" id="tlAdd">+ פריט</button></div>
+        <ol class="timeline" id="tlList"></ol>
+      </section>
+      <section class="card" aria-labelledby="h-dp">
+        <h2 id="h-dp">לשלם ביום האירוע</h2>
+        <p class="muted sm">תשלומים שסומנו "ביום האירוע", תשלומים בתאריך החתונה, והוצאות שבהערה שלהן כתוב "ביום האירוע".</p>
+        <ul class="plist" id="dayPays"></ul>
+      </section>
+      <section class="card" aria-labelledby="h-dv">
+        <h2 id="h-dv">טלפונים של ספקים</h2>
+        <ul class="plist" id="dayVendors"></ul>
+      </section>
+    </section>
+
+    <!-- tasks -->
+    <section id="tasks" role="tabpanel" hidden>
+      <div class="head"><h1 class="title">משימות</h1><a class="btn ghost" href="#more">חזרה</a></div>
+      <form class="quick card" id="kQuick">
+        <label class="grow"><span class="sr">משימה חדשה</span><input id="kqT" placeholder="משימה חדשה, למשל: לקבוע טעימות"></label>
+        <label><span class="sr">תאריך יעד</span><input type="date" id="kqD"></label>
+        <button class="btn pri" type="submit">הוספה</button>
+      </form>
+      <div id="kList"></div>
+    </section>
+
+    <!-- vendors -->
+    <section id="vendors" role="tabpanel" hidden>
+      <div class="head"><h1 class="title">ספקים וטלפונים</h1><a class="btn ghost" href="#more">חזרה</a></div>
+      <p class="muted sm">כל ספק הוא הוצאה. איש הקשר והטלפון נשמרים בחלון של ההוצאה.</p>
+      <label class="search"><span class="sr">חיפוש ספק</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="vQ" placeholder="חיפוש ספק או איש קשר"></label>
+      <div id="vList"></div>
+    </section>
   </main>
   <nav class="tabs" role="tablist" aria-label="ניווט ראשי">
     <button role="tab" id="t-summary" aria-controls="summary"><svg><use href="#i-home"/></svg><span>סיכום</span></button>
     <button role="tab" id="t-expenses" aria-controls="expenses"><svg><use href="#i-wallet"/></svg><span>הוצאות</span></button>
     <button role="tab" id="t-guests" aria-controls="guests"><svg><use href="#i-users"/></svg><span>מוזמנים</span></button>
+    <button role="tab" id="t-seating" aria-controls="seating"><svg><use href="#i-table"/></svg><span>הושבה</span></button>
+    <button role="tab" id="t-more" aria-controls="more"><svg><use href="#i-grid"/></svg><span>עוד</span></button>
   </nav>
   <button class="fab" id="fab" aria-label="הוספה"><svg><use href="#i-plus"/></svg></button>
 </div>
@@ -206,9 +300,19 @@
     </div>
     <div class="row2">
       <label>סטטוס<select id="fStatus"><option value="טרם נסגר">טרם נסגר</option><option value="נסגר">נסגר</option></select></label>
-      <label>שולם עד כה ₪<input type="number" id="fPaid" min="0" step="any" inputmode="decimal"></label>
+      <label id="fPaidWrap">שולם עד כה ₪<input type="number" id="fPaid" min="0" step="any" inputmode="decimal"></label>
     </div>
+    <fieldset class="pays">
+      <legend>תשלומים בשלבים</legend>
+      <p class="muted sm">אם מוסיפים תשלומים, הסכום ששולם מחושב לבד מהתשלומים שסומנו כשולמו.</p>
+      <div id="payList"></div>
+      <button type="button" class="btn ghost" id="payAdd">+ הוספת תשלום</button>
+    </fieldset>
     <p class="calc" id="fCalc" aria-live="polite"></p>
+    <div class="row2">
+      <label>איש קשר<input id="fCn" autocomplete="off"></label>
+      <label>טלפון הספק<input type="tel" id="fCp" inputmode="tel" dir="ltr"></label>
+    </div>
     <label>הערות<textarea id="fNotes" rows="3"></textarea></label>
     <div class="acts">
       <button type="button" class="btn ghost danger" id="eDel">מחיקה</button>
@@ -237,6 +341,13 @@
       <label>מתוכם ילדים<input type="number" id="hK" min="0" step="1" inputmode="numeric"></label>
     </div>
     <label class="check"><input type="checkbox" id="hM"><span>בהתלבטות אם להזמין</span></label>
+    <div class="rsvpbox" id="hRsvp" hidden>
+      <p class="sm" id="hRsvpInfo"></p>
+      <div class="acts left">
+        <button type="button" class="btn wa" id="hWa"><svg><use href="#i-wa"/></svg>שליחת הזמנה ב-WhatsApp</button>
+        <button type="button" class="btn ghost" id="hLink">העתקת קישור אישור הגעה</button>
+      </div>
+    </div>
     <div class="acts">
       <button type="button" class="btn ghost danger" id="gDel">מחיקה</button>
       <button type="submit" class="btn pri">שמירה</button>
@@ -249,10 +360,91 @@
     <div class="dhead"><h2 id="cDlgT">קטגוריה</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
     <label>שם הקטגוריה<input id="cName" required placeholder="למשל: חברים מהעבודה"></label>
     <fieldset class="bare"><legend>צד</legend><div class="seg" role="radiogroup" aria-label="צד" id="cSide"></div></fieldset>
+    <div class="acts left" id="cMove"><button type="button" class="btn ghost" id="cUp">↑ הזזה למעלה</button><button type="button" class="btn ghost" id="cDown">↓ הזזה למטה</button></div>
     <div class="acts">
       <button type="button" class="btn ghost danger" id="cDel">מחיקת הקטגוריה</button>
       <button type="submit" class="btn pri">שמירה</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="xDlg" aria-labelledby="xDlgT">
+  <form id="xForm">
+    <div class="dhead"><h2 id="xDlgT">קטגוריית הוצאות</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <label>שם הקטגוריה<input id="xName" required></label>
+    <p class="muted sm" id="xInfo"></p>
+    <div class="acts">
+      <button type="button" class="btn ghost danger" id="xDel">מחיקת הקטגוריה</button>
+      <button type="submit" class="btn pri">שמירה</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="tDlg" aria-labelledby="tDlgT">
+  <form id="tForm">
+    <div class="dhead"><h2 id="tDlgT">שולחן</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <div class="row2">
+      <label>שם / מספר<input id="tName" required></label>
+      <label>מקומות<input type="number" id="tCap" min="1" step="1" inputmode="numeric"></label>
+    </div>
+    <p class="calc" id="tCalc"></p>
+    <h3>יושבים בשולחן</h3>
+    <ul class="plist" id="tSeated"></ul>
+    <h3>הוספת מוזמנים</h3>
+    <label class="search"><span class="sr">חיפוש מוזמן</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="tQ" placeholder="חיפוש מוזמן בלי שולחן"></label>
+    <ul class="plist" id="tPick"></ul>
+    <div class="acts">
+      <button type="button" class="btn ghost danger" id="tDel">מחיקת השולחן</button>
+      <button type="submit" class="btn pri">שמירה</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="bDlg" aria-labelledby="bDlgT">
+  <form id="bForm">
+    <div class="dhead"><h2 id="bDlgT">הוספת כמה שולחנות</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <div class="row2">
+      <label>כמה שולחנות<input type="number" id="bN" min="1" max="200" step="1" value="10" inputmode="numeric"></label>
+      <label>מקומות בכל שולחן<input type="number" id="bCap" min="1" step="1" value="12" inputmode="numeric"></label>
+    </div>
+    <div class="acts"><span></span><button type="submit" class="btn pri">הוספה</button></div>
+  </form>
+</dialog>
+
+<dialog id="kDlg" aria-labelledby="kDlgT">
+  <form id="kForm">
+    <div class="dhead"><h2 id="kDlgT">משימה</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <label>משימה<input id="kT" required></label>
+    <label>תאריך יעד<input type="date" id="kD"></label>
+    <label>הערות<textarea id="kN" rows="3"></textarea></label>
+    <label class="check"><input type="checkbox" id="kDone"><span>בוצע</span></label>
+    <div class="acts">
+      <button type="button" class="btn ghost danger" id="kDel">מחיקה</button>
+      <button type="submit" class="btn pri">שמירה</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="lDlg" aria-labelledby="lDlgT">
+  <form id="lForm">
+    <div class="dhead"><h2 id="lDlgT">פריט בלו״ז</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <div class="row2">
+      <label>שעה<input type="time" id="lTm" required></label>
+      <label>מה קורה<input id="lT" required></label>
+    </div>
+    <label>פרטים (מי אחראי, טלפון, מה להביא)<textarea id="lN" rows="3"></textarea></label>
+    <div class="acts">
+      <button type="button" class="btn ghost danger" id="lDel">מחיקה</button>
+      <button type="submit" class="btn pri">שמירה</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="shDlg" aria-labelledby="shDlgT">
+  <form id="shForm">
+    <div class="dhead"><h2 id="shDlgT">שיתוף לצפייה</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <p>קישור שאפשר לשלוח להורים או למשפחה. מי שפותח אותו רואה את כל הנתונים: הוצאות, מוזמנים, טלפונים והושבה. הוא לא יכול לשנות כלום.</p>
+    <div id="shBody"></div>
   </form>
 </dialog>
 
@@ -264,6 +456,13 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 8l-4 4 4 4M5 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="3.5" r="1.6" fill="currentColor"/><circle cx="12" cy="20.5" r="1.6" fill="currentColor"/><circle cx="3.5" cy="12" r="1.6" fill="currentColor"/><circle cx="20.5" cy="12" r="1.6" fill="currentColor"/><circle cx="6" cy="6" r="1.6" fill="currentColor"/><circle cx="18" cy="18" r="1.6" fill="currentColor"/><circle cx="18" cy="6" r="1.6" fill="currentColor"/><circle cx="6" cy="18" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-wa" viewBox="0 0 24 24"><path d="M4 20l1.2-3.9A8.5 8.5 0 1 1 8.2 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8.5c0 3.5 2.6 6.4 6 6.6l1-1.6-2-1-1 .8c-1-.5-1.8-1.3-2.3-2.3l.8-1-1-2z" fill="currentColor"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12.5l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 3h3l1.5 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 </svg>
 

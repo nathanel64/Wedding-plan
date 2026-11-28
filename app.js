@@ -7,17 +7,19 @@ const money = n => '₪' + nf.format(Math.round((n || 0) * 100) / 100);
 const M = n => `<span class="num">${esc(money(n))}</span>`;
 const num = v => { if (v === '' || v == null) return null; const x = Number(v); return isFinite(x) ? x : null; };
 
-let S = {settings: {avgGift: 450, portions: 600}, expenses: [], groups: []};
-let sb = null, uid = null, toastT = 0;
+const blankS = () => ({settings: {avgGift: 450, portions: 0}, expenses: [], groups: [], seating: {tables: []}, timeline: {items: []}, tasks: []});
+let S = blankS();
+let sb = null, uid = null, toastT = 0, ro = false;
 const note = (t, ms = 2600) => { $('note').textContent = t || ''; clearTimeout(toastT); if (t && ms) toastT = setTimeout(() => $('note').textContent = '', ms); };
 
 /* ---------- calculations (same logic as the Excel) ---------- */
 const total = e => (e.price != null && e.qty != null) ? e.price * e.qty : null;
+const paidOf = e => Array.isArray(e.pays) && e.pays.length ? e.pays.reduce((s, p) => s + (p.done ? (p.a || 0) : 0), 0) : (e.paid || 0);
 function payState(e) {
   const t = total(e);
   if (e.status !== 'נסגר') return {k: 'open', l: 'טרם נסגר', c: 'c-open'};
   if (t == null) return {k: 'open', l: 'נסגר · חסר מחיר', c: 'c-open'};
-  const p = e.paid || 0;
+  const p = paidOf(e);
   if (p >= t) return {k: 'done', l: 'שולם במלואו', c: 'c-done'};
   if (p > 0) return {k: 'due', l: 'שולמה מקדמה', c: 'c-dep'};
   return {k: 'due', l: 'טרם שולם', c: 'c-due'};
@@ -25,10 +27,10 @@ function payState(e) {
 function totals() {
   let all = 0, closed = 0, paid = 0, due = 0, open = 0, noprice = 0;
   for (const e of S.expenses) {
-    const t = total(e); paid += e.paid || 0;
+    const t = total(e), pd = paidOf(e); paid += pd;
     if (t == null) { noprice++; continue; }
     all += t;
-    if (e.status === 'נסגר') { closed += t; due += Math.max(0, t - (e.paid || 0)); } else open += t;
+    if (e.status === 'נסגר') { closed += t; due += Math.max(0, t - pd); } else open += t;
   }
   return {all, closed, paid, due, open, noprice};
 }
@@ -88,7 +90,7 @@ function renderSummary() {
   if (document.activeElement !== $('sGift')) $('sGift').value = gift;
 
   const cats = {};
-  for (const e of S.expenses) { const t = total(e); if (!t) continue; const c = cats[e.cat] || (cats[e.cat] = {t: 0, p: 0}); c.t += t; c.p += Math.min(t, e.paid || 0); }
+  for (const e of S.expenses) { const t = total(e); if (!t) continue; const c = cats[e.cat] || (cats[e.cat] = {t: 0, p: 0}); c.t += t; c.p += Math.min(t, paidOf(e)); }
   const rows = Object.entries(cats).sort((a, b) => b[1].t - a[1].t), mx = rows[0]?.[1].t || 1;
   $('catBars').innerHTML = rows.map(([c, v]) => `<li><span>${esc(c)}</span>${M(v.t)}<span class="bar" aria-hidden="true"><i class="p" style="width:${(v.p / mx * 100).toFixed(1)}%"></i><i class="t" style="width:${((v.t - v.p) / mx * 100).toFixed(1)}%"></i></span></li>`).join('') || '<li class="empty">עוד אין הוצאות עם מחיר</li>';
 
@@ -113,22 +115,24 @@ function renderExpenses() {
   });
   const by = new Map(); for (const e of list) { if (!by.has(e.cat)) by.set(e.cat, []); by.get(e.cat).push(e); }
   $('eCount').textContent = `${list.length} פריטים · סה״כ ${money(list.reduce((s, e) => s + (total(e) || 0), 0))}`;
-  $('eList').innerHTML = [...by].map(([c, arr]) => `<section class="group"><div class="ghead"><h3>${esc(c)}</h3>${M(arr.reduce((s, e) => s + (total(e) || 0), 0))}</div><ul class="items">${arr.map(e => {
-    const t = total(e), ps = payState(e), rest = e.status === 'נסגר' && t != null ? t - (e.paid || 0) : null, pct = t ? Math.min(100, (e.paid || 0) / t * 100) : 0;
+  $('eList').innerHTML = [...by].map(([c, arr]) => `<section class="group"><div class="ghead"><h3>${esc(c)}</h3><span class="sumr">${M(arr.reduce((s, e) => s + (total(e) || 0), 0))}<button type="button" class="icon sm" data-xcat="${esc(c)}" aria-label="עריכת הקטגוריה ${esc(c)}">✎</button></span></div><ul class="items">${arr.map(e => {
+    const t = total(e), ps = payState(e), pd = paidOf(e), rest = e.status === 'נסגר' && t != null ? t - pd : null, pct = t ? Math.min(100, pd / t * 100) : 0;
+    const nextP = (e.pays || []).filter(p => !p.done).sort((a, b) => (a.d || '9').localeCompare(b.d || '9'))[0];
     return `<li><button class="item" data-e="${esc(e.id)}" aria-label="עריכת ${esc(e.desc || c)}">
       <span class="top"><span class="t">${esc(e.desc || c)}</span><span class="chip ${ps.c}">${esc(ps.l)}</span></span>
       <span class="amt">${t == null ? '<span class="muted">חסר מחיר</span>' : esc(money(t))}</span>
       ${t ? `<span class="prog" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></span>` : ''}
-      <span class="meta">${e.qty > 1 ? `<span>${esc(nf.format(e.qty))} × ${esc(money(e.price))}</span>` : ''}${e.paid ? `<span>שולם <b>${esc(money(e.paid))}</b></span>` : ''}${rest > 0 ? `<span>יתרה <b>${esc(money(rest))}</b></span>` : ''}${e.notes ? `<span>${esc(e.notes)}</span>` : ''}</span>
+      <span class="meta">${e.qty > 1 ? `<span>${esc(nf.format(e.qty))} × ${esc(money(e.price))}</span>` : ''}${pd ? `<span>שולם <b>${esc(money(pd))}</b></span>` : ''}${rest > 0 ? `<span>יתרה <b>${esc(money(rest))}</b></span>` : ''}${nextP ? `<span>תשלום הבא <b>${esc(money(nextP.a))}</b>${nextP.day ? ' ביום האירוע' : nextP.d ? ' ב-' + esc(fmtD(nextP.d)) : ''}</span>` : ''}${e.cp ? `<span dir="ltr">${esc(e.cp)}</span>` : ''}${e.notes ? `<span>${esc(e.notes)}</span>` : ''}</span>
     </button></li>`;
   }).join('')}</ul></section>`).join('') || '<p class="empty">לא נמצאו הוצאות</p>';
 }
 
 const openCats = new Set();
 function guestRow(g, x) {
-  return `<li><button class="item" data-gid="${esc(g.id)}" data-h="${esc(x.id)}" aria-label="עריכת ${esc(x.n)}">
+  const tb = seatOf().get(x.id);
+  return `<li class="gli">${x.ph && !ro ? `<button type="button" class="wa-q" data-wa="${esc(g.id)}|${esc(x.id)}" aria-label="שליחת הזמנה ב-WhatsApp ל${esc(x.n)}"><svg><use href="#i-wa"/></svg></button>` : ''}<button class="item" data-gid="${esc(g.id)}" data-h="${esc(x.id)}" aria-label="עריכת ${esc(x.n)}">
       <span class="person"><span class="av" style="background:${colorOf(x.n)}" aria-hidden="true">${esc(initials(x.n))}</span><span><span class="t">${esc(x.n)}</span><small>${esc(x.q)} ${x.q === 1 ? 'איש' : 'אנשים'}${x.ph ? ' · <span dir="ltr">' + esc(x.ph) + '</span>' : ''}</small></span></span>
-      ${(x.h || x.k || x.m || x.e != null || x.g > 0) ? `<span class="meta">${x.g > 0 ? `<span class="chip c-gift">מתנה ${esc(money(x.g))}</span>` : ''}${x.e != null ? `<span class="chip ${x.e > 0 ? 'c-done' : 'c-due'}">${x.e > 0 ? 'אישרו ' + esc(x.e) : 'לא מגיעים'}</span>` : ''}${x.h ? `<span class="chip c-dep">חינה ${esc(x.h)}</span>` : ''}${x.k ? `<span class="chip c-open">ילדים ${esc(x.k)}</span>` : ''}${x.m ? '<span class="chip c-rose">בהתלבטות</span>' : ''}</span>` : ''}
+      ${(x.h || x.k || x.m || x.e != null || x.g > 0 || x.s || tb) ? `<span class="meta">${tb ? `<span class="chip c-open">${esc(tb.name)}</span>` : ''}${x.s && x.e == null ? '<span class="chip c-open">נשלחה הזמנה</span>' : ''}${x.rt ? '<span class="chip c-gift">ענו בקישור</span>' : ''}${x.g > 0 ? `<span class="chip c-gift">מתנה ${esc(money(x.g))}</span>` : ''}${x.e != null ? `<span class="chip ${x.e > 0 ? 'c-done' : 'c-due'}">${x.e > 0 ? 'אישרו ' + esc(x.e) : 'לא מגיעים'}</span>` : ''}${x.h ? `<span class="chip c-dep">חינה ${esc(x.h)}</span>` : ''}${x.k ? `<span class="chip c-open">ילדים ${esc(x.k)}</span>` : ''}${x.m ? '<span class="chip c-rose">בהתלבטות</span>' : ''}</span>` : ''}
     </button></li>`;
 }
 function renderGuests() {
@@ -142,7 +146,8 @@ function renderGuests() {
         if (q && !`${x.n} ${x.ph}`.toLowerCase().includes(q)) return false;
         if (f === 'maybe') return x.m; if (f === 'henna') return x.h > 0; if (f === 'kids') return x.k > 0;
         if (f === 'yes') return x.e > 0; if (f === 'no') return x.e === 0; if (f === 'nores') return x.e == null;
-        if (f === 'gift') return x.g > 0; if (f === 'nogift') return !(x.g > 0); return true;
+        if (f === 'gift') return x.g > 0; if (f === 'nogift') return !(x.g > 0);
+        if (f === 'unsent') return !x.s && x.e == null; if (f === 'noseat') return x.e !== 0 && !seatOf().has(x.id); return true;
       });
       if (!arr.length && filtering) return '';
       const p = arr.reduce((s, x) => s + (x.q || 0), 0), gs = arr.reduce((s, x) => s + (x.g || 0), 0); n += arr.length; ppl += p; sp += p;
@@ -163,21 +168,64 @@ function renderHeader() {
   if (st.date) { const days = Math.ceil((new Date(st.date + 'T00:00:00') - new Date()) / 864e5); cd = days > 0 ? `עוד ${days} ימים לחתונה` : days === 0 ? 'היום החתונה! מזל טוב' : 'מזל טוב!'; }
   $('countdown').textContent = cd ? (names ? ' · ' : '') + cd : '';
 }
-function renderAll() { cancelAnimationFrame(rq); rq = requestAnimationFrame(() => { renderHeader(); renderSummary(); renderExpenses(); renderGuests(); }); }
+function renderAll() {
+  cancelAnimationFrame(rq);
+  rq = requestAnimationFrame(() => {
+    seatCache = null;
+    for (const f of [renderHeader, renderSummary, renderSoon, renderExpenses, renderGuests, renderSeating, renderMore, renderDay, renderTasks, renderVendors]) {
+      try { f(); } catch (e) { console.error(e); }
+    }
+    persistCache();
+  });
+}
 
 /* ---------- Supabase storage: one table "items" (id, kind, data) ---------- */
 const kindOf = id => id.split('/')[0];
 let demo = false;
+const isNetErr = e => !navigator.onLine || /fetch|network|load failed/i.test(e?.message || String(e || ''));
+const qKey = () => 'wp-q-' + uid, cKey = () => 'wp-cache-' + uid;
+function readQ() { try { return JSON.parse(localStorage.getItem(qKey()) || '[]'); } catch (e) { return []; } }
+function writeQ(q) { try { localStorage.setItem(qKey(), JSON.stringify(q)); } catch (e) {} }
+function enqueue(op) { const q = readQ().filter(x => x.id !== op.id); q.push(op); writeQ(q); }
+let cacheT = 0;
+function persistCache() {
+  if (demo || ro || !uid) return;
+  clearTimeout(cacheT); cacheT = setTimeout(() => { try { localStorage.setItem(cKey(), JSON.stringify(S)); } catch (e) {} }, 800);
+}
+async function flushQ() {
+  if (demo || ro || !uid || !navigator.onLine) return;
+  let q = readQ(); if (!q.length) return;
+  while (q.length) {
+    const op = q[0];
+    const r = op.del ? await sb.from('items').delete().eq('user_id', uid).eq('id', op.id)
+      : await sb.from('items').upsert({user_id: uid, id: op.id, kind: kindOf(op.id), data: op.data, updated_at: op.at}, {onConflict: 'user_id,id'});
+    if (r.error) { if (isNetErr(r.error)) break; console.error(r.error); }
+    q.shift(); writeQ(q);
+  }
+  if (!q.length) note('השינויים שנשמרו בלי קליטה סונכרנו ✓');
+}
+addEventListener('online', () => flushQ());
 async function save(id, data) {
+  if (ro) { note('צפייה בלבד: אי אפשר לשנות'); return false; }
   if (demo) { note('מצב תצוגה: השינוי לא נשמר'); return true; }
-  const {error} = await sb.from('items').upsert({user_id: uid, id, kind: kindOf(id), data, updated_at: new Date().toISOString()}, {onConflict: 'user_id,id'});
-  if (error) { note('השמירה נכשלה: ' + error.message, 5000); return false; }
+  const at = new Date().toISOString();
+  if (!navigator.onLine) { enqueue({id, data, at}); note('אין קליטה. השינוי נשמר במכשיר ויסונכרן לבד'); return true; }
+  const {error} = await sb.from('items').upsert({user_id: uid, id, kind: kindOf(id), data, updated_at: at}, {onConflict: 'user_id,id'});
+  if (error) {
+    if (isNetErr(error)) { enqueue({id, data, at}); note('אין קליטה. השינוי נשמר במכשיר ויסונכרן לבד'); return true; }
+    note('השמירה נכשלה: ' + error.message, 5000); return false;
+  }
   note('נשמר ✓'); return true;
 }
 async function remove(id) {
+  if (ro) return false;
   if (demo) return true;
+  if (!navigator.onLine) { enqueue({id, del: true}); return true; }
   const {error} = await sb.from('items').delete().eq('user_id', uid).eq('id', id);
-  if (error) { note('המחיקה נכשלה: ' + error.message, 5000); return false; }
+  if (error) {
+    if (isNetErr(error)) { enqueue({id, del: true}); return true; }
+    note('המחיקה נכשלה: ' + error.message, 5000); return false;
+  }
   return true;
 }
 function applyRow(r) {
@@ -185,11 +233,15 @@ function applyRow(r) {
   if (k === 'meta' && key === 'settings') S.settings = {...S.settings, ...d};
   else if (k === 'expenses') { const e = {...d, id: key}, i = S.expenses.findIndex(x => x.id === key); i >= 0 ? S.expenses[i] = e : S.expenses.push(e); S.expenses.sort((a, b) => (a.order || 0) - (b.order || 0)); }
   else if (k === 'guestgroups') { const g = {...d, id: key, guests: [...(d.guests || [])]}, i = S.groups.findIndex(x => x.id === key); i >= 0 ? S.groups[i] = g : S.groups.push(g); S.groups.sort((a, b) => (a.order || 0) - (b.order || 0)); }
+  else if (k === 'meta' && key === 'seating') S.seating = {tables: [...(d.tables || [])]};
+  else if (k === 'meta' && key === 'timeline') S.timeline = {items: [...(d.items || [])]};
+  else if (k === 'tasks') { const t = {...d, id: key}, i = S.tasks.findIndex(x => x.id === key); i >= 0 ? S.tasks[i] = t : S.tasks.push(t); }
 }
 function dropRow(id) {
   const [k, key] = id.split('/');
   if (k === 'expenses') S.expenses = S.expenses.filter(x => x.id !== key);
   if (k === 'guestgroups') S.groups = S.groups.filter(x => x.id !== key);
+  if (k === 'tasks') S.tasks = S.tasks.filter(x => x.id !== key);
 }
 async function loadAll() {
   const rows = []; let from = 0;
@@ -254,23 +306,52 @@ async function parseExcel(file) {
 async function replaceAll(d) {
   const now = new Date().toISOString(), row = (id, data) => ({user_id: uid, id, kind: kindOf(id), data, updated_at: now});
   const up = [row('meta/settings', d.settings), ...d.expenses.map(e => row('expenses/' + e.id, e)), ...d.groups.map(g => row('guestgroups/' + g.id, {name: g.name, order: g.order, guests: g.guests}))];
-  let r = await sb.from('items').delete().eq('user_id', uid).neq('id', 'meta/settings'); if (r.error) throw r.error;
+  let r = await sb.from('items').delete().eq('user_id', uid).in('kind', ['expenses', 'guestgroups']); if (r.error) throw r.error;
   for (let i = 0; i < up.length; i += 200) { r = await sb.from('items').upsert(up.slice(i, i + 200), {onConflict: 'user_id,id'}); if (r.error) throw r.error; }
 }
 
 /* ---------- expense dialog ---------- */
 let editE = null;
+let editPays = [];
+function readPays() {
+  editPays = [...$('payList').querySelectorAll('.payrow')].map((r, i) => ({id: editPays[i]?.id || 'p' + Date.now().toString(36) + i, a: num(r.querySelector('.pa').value) || 0, d: r.querySelector('.pd').value || '', done: r.querySelector('.pp').checked, day: r.querySelector('.py').checked, n: r.querySelector('.pn').value.trim()}));
+}
+function renderPays() {
+  $('payList').innerHTML = editPays.map((p, i) => `<div class="payrow" data-i="${i}">
+    <label class="pa-l"><span class="sr">סכום</span><input type="number" class="pa" min="0" step="any" inputmode="decimal" placeholder="סכום ₪" value="${p.a || ''}"></label>
+    <label class="pd-l"><span class="sr">תאריך</span><input type="date" class="pd" value="${esc(p.d || '')}"></label>
+    <label class="check"><input type="checkbox" class="pp" ${p.done ? 'checked' : ''}><span>שולם</span></label>
+    <label class="check"><input type="checkbox" class="py" ${p.day ? 'checked' : ''}><span>ביום האירוע</span></label>
+    <label class="pn-l"><span class="sr">הערה</span><input class="pn" placeholder="הערה (מקדמה, יתרה…)" value="${esc(p.n || '')}"></label>
+    <button type="button" class="icon sm" data-rm="${i}" aria-label="מחיקת התשלום">✕</button></div>`).join('');
+  $('fPaidWrap').hidden = editPays.length > 0;
+}
+$('payAdd').addEventListener('click', () => {
+  readPays();
+  const p = num($('fPrice').value), q = num($('fQty').value), t = p != null && q != null ? p * q : 0;
+  const left = Math.max(0, t - editPays.reduce((s, x) => s + (x.a || 0), 0) - (editPays.length ? 0 : (num($('fPaid').value) || 0)));
+  if (!editPays.length && num($('fPaid').value)) editPays.push({id: 'p' + Date.now().toString(36), a: num($('fPaid').value), d: '', done: true, day: false, n: 'שולם קודם'});
+  editPays.push({id: 'p' + Date.now().toString(36) + 'n', a: left || '', d: '', done: false, day: false, n: ''});
+  renderPays(); calcLine();
+});
+$('payList').addEventListener('click', ev => { const b = ev.target.closest('[data-rm]'); if (!b) return; readPays(); editPays.splice(+b.dataset.rm, 1); renderPays(); calcLine(); });
+$('payList').addEventListener('input', () => { readPays(); calcLine(); });
 function calcLine() {
-  const p = num($('fPrice').value), q = num($('fQty').value), pd = num($('fPaid').value) || 0, t = p != null && q != null ? p * q : null;
-  $('fCalc').textContent = t == null ? 'הזינו מחיר וכמות כדי לחשב סה״כ' : `סה״כ ${money(t)}` + ($('fStatus').value === 'נסגר' ? ` · נשאר לשלם ${money(Math.max(0, t - pd))}` : '');
+  const p = num($('fPrice').value), q = num($('fQty').value), t = p != null && q != null ? p * q : null;
+  const pd = editPays.length ? editPays.reduce((s, x) => s + (x.done ? x.a || 0 : 0), 0) : (num($('fPaid').value) || 0);
+  const sched = editPays.reduce((s, x) => s + (x.a || 0), 0);
+  $('fCalc').textContent = t == null ? 'הזינו מחיר וכמות כדי לחשב סה״כ' : `סה״כ ${money(t)} · שולם ${money(pd)}` + ($('fStatus').value === 'נסגר' ? ` · נשאר לשלם ${money(Math.max(0, t - pd))}` : '') + (editPays.length && Math.abs(sched - t) > 0.5 ? ` · שימו לב: סך התשלומים ${money(sched)}` : '');
 }
 function openE(id) {
+  if (ro) return;
   editE = id ? S.expenses.find(e => e.id === id) : null;
   const e = editE || {cat: '', desc: '', price: null, qty: 1, status: 'טרם נסגר', paid: 0, notes: ''};
   $('eDlgT').textContent = editE ? 'עריכת הוצאה' : 'הוצאה חדשה';
   $('catList').innerHTML = [...new Set(S.expenses.map(x => x.cat))].map(c => `<option value="${esc(c)}">`).join('');
   $('fCat').value = e.cat; $('fDesc').value = e.desc; $('fPrice').value = e.price ?? ''; $('fQty').value = e.qty ?? '';
   $('fStatus').value = e.status === 'נסגר' ? 'נסגר' : 'טרם נסגר'; $('fPaid').value = e.paid || ''; $('fNotes').value = e.notes || '';
+  $('fCn').value = e.cn || ''; $('fCp').value = e.cp || '';
+  editPays = (e.pays || []).map(p => ({...p})); renderPays();
   $('eDel').hidden = !editE; $('eDel').textContent = 'מחיקה'; $('eDel').dataset.sure = '';
   calcLine(); $('eDlg').showModal();
 }
@@ -278,7 +359,8 @@ function openE(id) {
 $('eForm').addEventListener('submit', async ev => {
   ev.preventDefault();
   const base = editE || {id: 'e' + Date.now().toString(36), order: Math.max(0, ...S.expenses.map(x => x.order || 0)) + 1};
-  const e = {...base, cat: $('fCat').value.trim() || 'כללי', desc: $('fDesc').value.trim(), price: num($('fPrice').value), qty: num($('fQty').value), status: $('fStatus').value, paid: num($('fPaid').value) || 0, notes: $('fNotes').value.trim()};
+  const e = {...base, cat: $('fCat').value.trim() || 'כללי', desc: $('fDesc').value.trim(), price: num($('fPrice').value), qty: num($('fQty').value), status: $('fStatus').value, notes: $('fNotes').value.trim(), cn: $('fCn').value.trim(), cp: $('fCp').value.trim()};
+  readPays(); e.pays = editPays.filter(p => p.a > 0 || p.d); e.paid = e.pays.length ? paidOf(e) : (num($('fPaid').value) || 0);
   $('eDlg').close();
   const i = S.expenses.findIndex(x => x.id === e.id); i >= 0 ? S.expenses[i] = e : S.expenses.push(e); renderAll();
   const {id, ...data} = e; await save('expenses/' + id, {...data, id});
@@ -300,6 +382,7 @@ function fillCatSelect(sd, selId) {
   $('hNewWrap').hidden = $('hCat').value !== '__new';
 }
 function openG(gid, hid) {
+  if (ro) return;
   const grp = S.groups.find(g => g.id === gid), SI = sideInfo();
   editG = grp && hid ? {gid, ...grp.guests.find(x => x.id === hid)} : null;
   const x = editG || {n: '', ph: '', q: 1, e: null, h: 0, k: 0, m: false, gid: gid || ''};
@@ -309,6 +392,15 @@ function openG(gid, hid) {
   setSeg('hSide', gSideSel); fillCatSelect(gSideSel, x.gid); $('hCatNew').value = '';
   $('hName').value = x.n; $('hPh').value = x.ph || ''; $('hQ').value = x.q ?? 1; $('hE').value = x.e ?? ''; $('hG').value = x.g ?? ''; $('hH').value = x.h || ''; $('hK').value = x.k || ''; $('hM').checked = !!x.m;
   $('gDel').hidden = !editG; $('gDel').textContent = 'מחיקה'; $('gDel').dataset.sure = '';
+  $('hRsvp').hidden = !editG;
+  if (editG) {
+    const parts = [];
+    if (x.rt) parts.push(`ענו בקישור ב-${fmtD(String(x.rt).slice(0, 10))}: ${x.e > 0 ? 'מגיעים ' + x.e : 'לא מגיעים'}${x.rn ? ' · "' + x.rn + '"' : ''}`);
+    else if (x.s) parts.push(`הזמנה נשלחה ב-${fmtD(String(x.s).slice(0, 10))}, עוד לא ענו בקישור`);
+    else parts.push('עוד לא נשלחה הזמנה');
+    if (!x.ph) parts.push('אין טלפון, אז WhatsApp ייפתח בלי נמען מוכן');
+    $('hRsvpInfo').textContent = parts.join(' · ');
+  }
   $('gDlg').showModal();
 }
 $('hSide').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; gSideSel = b.dataset.v; setSeg('hSide', gSideSel); fillCatSelect(gSideSel, ''); });
@@ -327,6 +419,8 @@ $('gForm').addEventListener('submit', async ev => {
   } else to = S.groups.find(g => g.id === $('hCat').value);
   if (!to) return;
   const x = {id: editG?.id || 'h' + Date.now().toString(36), n: $('hName').value.trim(), ph: $('hPh').value.trim(), q: num($('hQ').value) ?? 1, e: num($('hE').value), g: num($('hG').value), h: num($('hH').value) || 0, k: num($('hK').value) || 0, m: $('hM').checked};
+  if (editG) for (const k of ['t', 's', 'rt', 'rn']) if (editG[k] != null) x[k] = editG[k];
+  if (editG && num($('hE').value) !== editG.e) { delete x.rt; delete x.rn; }
   $('gDlg').close();
   const from = editG ? S.groups.find(g => g.id === editG.gid) : null;
   if (from && from !== to) { from.guests = from.guests.filter(y => y.id !== x.id); to.guests = [...to.guests, x]; }
@@ -346,13 +440,14 @@ $('gDel').addEventListener('click', async () => {
 /* ---------- category dialog ---------- */
 let editC = null, cSideSel = 'groom';
 function openCat(gid, side) {
+  if (ro) return;
   const SI = sideInfo(); editC = gid ? S.groups.find(g => g.id === gid) : null;
   cSideSel = editC ? SI.get(editC.id).side : (side || 'groom');
   $('cDlgT').textContent = editC ? 'עריכת קטגוריה' : 'קטגוריה חדשה';
   $('cName').value = editC ? SI.get(editC.id).label : '';
   $('cSide').innerHTML = ['groom', 'bride'].map(v => `<button type="button" role="radio" data-v="${v}">${v === 'groom' ? 'צד החתן' : 'צד הכלה'}${S.settings[v] ? ' · ' + esc(S.settings[v]) : ''}</button>`).join('');
   setSeg('cSide', cSideSel);
-  $('cDel').hidden = !editC; $('cDel').dataset.sure = ''; $('cDel').textContent = 'מחיקת הקטגוריה';
+  $('cDel').hidden = !editC; $('cDel').dataset.sure = ''; $('cDel').textContent = 'מחיקת הקטגוריה'; $('cMove').hidden = !editC;
   $('cDlg').showModal();
 }
 $('cSide').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; cSideSel = b.dataset.v; setSeg('cSide', cSideSel); });
@@ -375,17 +470,21 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', ev => { if (ev.target === d) d.close(); }));
 
 /* ---------- events ---------- */
-$('eList').addEventListener('click', ev => { const b = ev.target.closest('[data-e]'); if (b) openE(b.dataset.e); });
+$('eList').addEventListener('click', ev => {
+  const x = ev.target.closest('[data-xcat]'); if (x) { openXCat(x.dataset.xcat); return; }
+  const b = ev.target.closest('[data-e]'); if (b) openE(b.dataset.e);
+});
 $('gList').addEventListener('click', ev => {
   const c = ev.target.closest('[data-cat]'); if (c) { ev.preventDefault(); ev.stopPropagation(); openCat(c.dataset.cat); return; }
   const nc = ev.target.closest('[data-newcat]'); if (nc) { openCat(null, nc.dataset.newcat); return; }
   const ai = ev.target.closest('[data-addin]'); if (ai) { openG(ai.dataset.addin, null); return; }
+  const wa = ev.target.closest('[data-wa]'); if (wa) { const [gid, hid] = wa.dataset.wa.split('|'); sendInvite(gid, hid); return; }
   const b = ev.target.closest('[data-h]'); if (b) openG(b.dataset.gid, b.dataset.h);
 });
 $('gList').addEventListener('toggle', ev => { const d = ev.target; if (d.dataset?.g) d.open ? openCats.add(d.dataset.g) : openCats.delete(d.dataset.g); }, true);
 $('eAdd').addEventListener('click', () => openE(null));
 $('gAdd').addEventListener('click', () => openG(null, null));
-$('fab').addEventListener('click', () => current === 'guests' ? openG(null, null) : openE(null));
+$('fab').addEventListener('click', () => (FAB[current] || (() => {}))());
 $('eQ').addEventListener('input', renderExpenses);
 $('gQ').addEventListener('input', renderGuests);
 for (const [id, fn] of [['eF', renderExpenses], ['gF', renderGuests], ['gSide', renderGuests]]) {
@@ -400,31 +499,478 @@ $('setForm').addEventListener('submit', async ev => {
   document.activeElement.blur(); renderSummary(); await save('meta/settings', S.settings);
 });
 
-/* tabs */
-const tabs = ['summary', 'expenses', 'guests']; let current = 'summary';
+/* views + tabs: 5 tabs in the bar, the rest open from "עוד" */
+const tabs = ['summary', 'expenses', 'guests', 'seating', 'more'];
+const views = [...tabs, 'day', 'tasks', 'vendors'];
+const tabOf = v => tabs.includes(v) ? v : 'more';
+let current = 'summary';
+const FAB = {expenses: () => openE(null), guests: () => openG(null, null), seating: () => openTable(null), tasks: () => openTask(null), day: () => openTl(null), vendors: () => openE(null)};
 function show(name) {
-  if (!tabs.includes(name)) name = 'summary'; current = name;
-  for (const t of tabs) { const on = t === name; $(t).hidden = !on; const b = $('t-' + t); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
-  $('fab').hidden = name === 'summary';
-  $('fab').setAttribute('aria-label', name === 'guests' ? 'הוספת מוזמן' : 'הוספת הוצאה');
+  if (!views.includes(name)) name = 'summary'; current = name;
+  for (const v of views) $(v).hidden = v !== name;
+  for (const t of tabs) { const on = t === tabOf(name), b = $('t-' + t); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
+  $('fab').hidden = ro || !FAB[name];
+  $('fab').setAttribute('aria-label', {expenses: 'הוספת הוצאה', guests: 'הוספת מוזמן', seating: 'הוספת שולחן', tasks: 'הוספת משימה', day: 'הוספת פריט ללו״ז', vendors: 'הוספת ספק'}[name] || 'הוספה');
 }
+const go = v => { history.replaceState(null, '', '#' + v); show(v); scrollTo({top: 0}); };
 tabs.forEach((t, i) => {
   const b = $('t-' + t);
-  b.addEventListener('click', () => { history.replaceState(null, '', '#' + t); show(t); scrollTo({top: 0}); });
+  b.addEventListener('click', () => go(t));
   b.addEventListener('keydown', ev => {
     const d = ev.key === 'ArrowLeft' ? 1 : ev.key === 'ArrowRight' ? -1 : 0; if (!d) return;
-    const n = tabs[(i + d + tabs.length) % tabs.length]; history.replaceState(null, '', '#' + n); show(n); $('t-' + n).focus();
+    const n = tabs[(i + d + tabs.length) % tabs.length]; go(n); $('t-' + n).focus();
   });
 });
-addEventListener('hashchange', () => show(location.hash.slice(1)));
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (views.includes(h)) { show(h); scrollTo({top: 0}); } });
 
 /* text size */
 let fs = 17; try { fs = Number(localStorage.getItem('fs')) || 17; } catch (e) {}
 const setFs = v => { fs = Math.min(24, Math.max(14, v)); document.documentElement.style.setProperty('--fs', fs + 'px'); try { localStorage.setItem('fs', fs); } catch (e) {} };
 setFs(fs); $('fsUp').addEventListener('click', () => setFs(fs + 1)); $('fsDown').addEventListener('click', () => setFs(fs - 1));
 
+/* ---------- shared helpers ---------- */
+function fmtD(d, long) {
+  if (!d) return '';
+  const dt = new Date(String(d).slice(0, 10) + 'T00:00:00'); if (isNaN(dt)) return '';
+  return dt.toLocaleDateString('he-IL', long ? {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'} : {day: 'numeric', month: 'numeric', year: '2-digit'});
+}
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const uidGen = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const telOf = p => String(p || '').replace(/[^\d+]/g, '');
+function waNum(p) { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '972' + d.slice(1); return d.length >= 11 ? d : ''; }
+const waUrl = (p, text) => `https://wa.me/${waNum(p)}?text=${encodeURIComponent(text)}`;
+async function copyText(t) { try { await navigator.clipboard.writeText(t); note('הועתק ✓'); } catch (e) { note('לא הצלחתי להעתיק. הקישור: ' + t, 8000); } }
+const guestById = id => { for (const g of S.groups) { const x = g.guests.find(y => y.id === id); if (x) return {g, x}; } return null; };
+const seatCount = x => x.e != null ? x.e : (x.q || 0);
+
+/* ---------- payments soon (summary) ---------- */
+function upcomingPays(days) {
+  const lim = addDays(days), out = [];
+  for (const e of S.expenses) for (const p of e.pays || []) if (!p.done && p.d && p.d <= lim) out.push({e, p});
+  return out.sort((a, b) => a.p.d.localeCompare(b.p.d));
+}
+function payLine(e, p, a) {
+  const late = p && p.d && p.d < todayStr();
+  return `<li class="prow${late ? ' late' : ''}"><span><b>${esc(e.desc || e.cat)}</b><small>${esc(e.cat)}${p?.n ? ' · ' + esc(p.n) : ''}${p?.d ? ' · ' + (late ? 'באיחור, ' : '') + esc(fmtD(p.d)) : ''}${p?.day ? ' · ביום האירוע' : ''}</small></span>
+    <span class="num">${esc(money(p ? p.a : a))}</span>${ro ? '' : p ? `<button type="button" class="btn ghost sm payok" data-paydone="${esc(e.id)}|${esc(p.id)}">✓ שולם</button>` : `<button type="button" class="btn ghost sm payok" data-openexp="${esc(e.id)}">פתיחה</button>`}</li>`;
+}
+function renderSoon() {
+  const pays = upcomingPays(30), lim = addDays(30);
+  const tasks = S.tasks.filter(t => !t.done && t.d && t.d <= lim).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8);
+  $('soon').innerHTML = (pays.length ? `<h3>תשלומים</h3><ul class="plist">${pays.map(({e, p}) => payLine(e, p)).join('')}</ul>` : '') +
+    (tasks.length ? `<h3>משימות</h3><ul class="plist">${tasks.map(taskRow).join('')}</ul>` : '') ||
+    '<p class="empty">אין תשלומים או משימות עם תאריך בחודש הקרוב. מוסיפים תשלומים בחלון של כל הוצאה, ומשימות בלשונית "עוד".</p>';
+}
+async function markPaid(eid, pid) {
+  const e = S.expenses.find(x => x.id === eid), p = e?.pays?.find(x => x.id === pid); if (!e || !p) return;
+  p.done = true; p.pd = todayStr(); e.paid = paidOf(e); renderAll();
+  const {id, ...data} = e; await save('expenses/' + id, {...data, id});
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-paydone]'); if (b) { const [e, p] = b.dataset.paydone.split('|'); markPaid(e, p); return; }
+  const o = ev.target.closest('[data-openexp]'); if (o) { openE(o.dataset.openexp); return; }
+  const k = ev.target.closest('[data-ktoggle]'); if (k) { toggleTask(k.dataset.ktoggle); return; }
+  const ko = ev.target.closest('[data-kopen]'); if (ko) { openTask(ko.dataset.kopen); return; }
+});
+
+/* ---------- WhatsApp invitation + RSVP link ---------- */
+const DEFAULT_MSG = 'שלום {שם},\nשמחים להזמין אתכם לחתונה של {חתן} ו{כלה}!\n📅 {תאריך}\n🕖 קבלת פנים: {שעה}\n📍 {מקום}\n\nנשמח שתאשרו הגעה כאן:\n{קישור}';
+function newToken() {
+  const a = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+const rsvpLink = t => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?r=${t}`;
+function fillMsg(x, link) {
+  const st = S.settings, v = {'שם': x.n, 'חתן': st.groom, 'כלה': st.bride, 'תאריך': fmtD(st.date, true), 'שעה': st.time, 'מקום': st.venue, 'קישור': link};
+  return (st.msg || DEFAULT_MSG).split('\n').filter(line => !/\{([^}]+)\}/.test(line) || [...line.matchAll(/\{([^}]+)\}/g)].every(m => v[m[1]])).map(line => line.replace(/\{([^}]+)\}/g, (m, k) => v[k] ?? m)).join('\n');
+}
+function ensureToken(g, x) {
+  if (x.t) return {tok: x.t, changed: false};
+  x.t = newToken(); return {tok: x.t, changed: true};
+}
+function sendInvite(gid, hid) {
+  if (ro || demo && !gid) return;
+  const g = S.groups.find(y => y.id === gid), x = g?.guests.find(y => y.id === hid); if (!x) return;
+  const {tok} = ensureToken(g, x);
+  const url = waUrl(x.ph, fillMsg(x, rsvpLink(tok)));
+  const w = window.open(url, '_blank'); if (!w) location.href = url;
+  x.s = new Date().toISOString(); renderAll();
+  save('guestgroups/' + g.id, grpDoc(g));
+}
+$('hWa').addEventListener('click', () => { if (editG) { $('gDlg').close(); sendInvite(editG.gid, editG.id); } });
+$('hLink').addEventListener('click', async () => {
+  if (!editG) return;
+  const g = S.groups.find(y => y.id === editG.gid), x = g?.guests.find(y => y.id === editG.id); if (!x) return;
+  const {tok, changed} = ensureToken(g, x); editG.t = tok;
+  await copyText(rsvpLink(tok));
+  if (changed) save('guestgroups/' + g.id, grpDoc(g));
+});
+
+/* ---------- seating ---------- */
+let seatCache = null;
+function seatOf() {
+  if (seatCache) return seatCache;
+  seatCache = new Map();
+  for (const t of S.seating.tables || []) for (const id of t.gs || []) seatCache.set(id, t);
+  return seatCache;
+}
+function tablePeople(t) { let n = 0; for (const id of t.gs || []) { const r = guestById(id); if (r) n += seatCount(r.x); } return n; }
+function renderSeating() {
+  const tables = S.seating.tables || [], so = seatOf();
+  let seated = 0, coming = 0, unseated = 0, cap = 0;
+  for (const g of S.groups) for (const x of g.guests) { const c = seatCount(x); if (!c) continue; coming += c; if (so.has(x.id)) seated += c; else unseated += c; }
+  for (const t of tables) cap += t.cap || 0;
+  $('seatFigs').innerHTML = kpi('שולחנות', `<span class="num">${tables.length}</span>`, `${cap} מקומות`) +
+    kpi('יושבים', `<span class="num">${seated}</span>`, `מתוך ${coming} אנשים`, '', '', true) +
+    kpi('בלי שולחן', `<span class="num">${unseated}</span>`, 'אנשים', '', unseated ? 'neg' : 'pos') +
+    kpi('מקומות פנויים', `<span class="num">${Math.max(0, cap - seated)}</span>`);
+  $('tList').innerHTML = tables.map(t => {
+    const n = tablePeople(t), c = t.cap || 0, pct = c ? Math.min(100, n / c * 100) : 0, over = c && n > c;
+    const names = (t.gs || []).map(id => guestById(id)?.x.n).filter(Boolean);
+    return `<button type="button" class="tcard${over ? ' over' : ''}" data-table="${esc(t.id)}" aria-label="${esc(t.name)}: ${n} מתוך ${c}">
+      <span class="tname">${esc(t.name)}</span><span class="tnum">${n}<small>/${c}</small></span>
+      <span class="prog"><i style="width:${pct.toFixed(0)}%"></i></span>
+      <small class="tnames">${esc(names.slice(0, 4).join(', '))}${names.length > 4 ? ` ועוד ${names.length - 4}` : ''}</small></button>`;
+  }).join('') || '<p class="empty">עדיין אין שולחנות. לחצו "+ כמה שולחנות" כדי ליצור את כולם בבת אחת.</p>';
+}
+let editT = null;
+function openTable(id) {
+  if (ro) return;
+  const t = id ? S.seating.tables.find(x => x.id === id) : null;
+  editT = t ? {...t, gs: [...(t.gs || [])]} : {id: uidGen('t'), name: 'שולחן ' + ((S.seating.tables || []).length + 1), cap: 12, gs: [], isNew: true};
+  $('tDlgT').textContent = t ? 'עריכת שולחן' : 'שולחן חדש';
+  $('tName').value = editT.name; $('tCap').value = editT.cap || ''; $('tQ').value = '';
+  $('tDel').hidden = !t; $('tDel').dataset.sure = ''; $('tDel').textContent = 'מחיקת השולחן';
+  renderTableDlg(); $('tDlg').showModal();
+}
+function renderTableDlg() {
+  const n = editT.gs.reduce((s, id) => s + (guestById(id) ? seatCount(guestById(id).x) : 0), 0), c = num($('tCap').value) || 0;
+  $('tCalc').textContent = `${n} אנשים מתוך ${c} מקומות` + (c && n > c ? ' · השולחן מלא מדי' : c ? ` · ${c - n} פנויים` : '');
+  $('tSeated').innerHTML = editT.gs.map(id => { const r = guestById(id); if (!r) return ''; return `<li class="prow"><span><b>${esc(r.x.n)}</b><small>${esc(sideInfo().get(r.g.id)?.label || '')}</small></span><span class="num">${seatCount(r.x)}</span><button type="button" class="icon sm" data-unseat="${esc(id)}" aria-label="הוצאת ${esc(r.x.n)} מהשולחן">✕</button></li>`; }).join('') || '<li class="empty">עוד אין מוזמנים בשולחן</li>';
+  const q = $('tQ').value.trim().toLowerCase(), so = seatOf(), SI = sideInfo(), list = [];
+  for (const g of S.groups) for (const x of g.guests) {
+    if (editT.gs.includes(x.id) || (so.has(x.id) && so.get(x.id).id !== editT.id) || !seatCount(x)) continue;
+    if (q && !`${x.n} ${SI.get(g.id)?.label}`.toLowerCase().includes(q)) continue;
+    list.push({g, x}); if (list.length >= 40) break;
+  }
+  $('tPick').innerHTML = list.map(({g, x}) => `<li class="prow"><span><b>${esc(x.n)}</b><small>${esc(SI.get(g.id)?.label || '')}</small></span><span class="num">${seatCount(x)}</span><button type="button" class="btn ghost sm" data-seat="${esc(x.id)}">+ הושבה</button></li>`).join('') || '<li class="empty">אין מוזמנים פנויים שמתאימים לחיפוש</li>';
+}
+$('tQ').addEventListener('input', renderTableDlg);
+$('tCap').addEventListener('input', renderTableDlg);
+$('tDlg').addEventListener('click', ev => {
+  const a = ev.target.closest('[data-seat]'); if (a) { editT.gs.push(a.dataset.seat); renderTableDlg(); return; }
+  const r = ev.target.closest('[data-unseat]'); if (r) { editT.gs = editT.gs.filter(x => x !== r.dataset.unseat); renderTableDlg(); }
+});
+async function saveSeating() { seatCache = null; renderAll(); await save('meta/seating', {tables: S.seating.tables}); }
+$('tForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const t = {id: editT.id, name: $('tName').value.trim() || editT.name, cap: num($('tCap').value) || 0, gs: editT.gs};
+  // a guest sits at one table only
+  for (const o of S.seating.tables) if (o.id !== t.id) o.gs = (o.gs || []).filter(id => !t.gs.includes(id));
+  const i = S.seating.tables.findIndex(x => x.id === t.id); i >= 0 ? S.seating.tables[i] = t : S.seating.tables.push(t);
+  $('tDlg').close(); await saveSeating();
+});
+$('tDel').addEventListener('click', async () => {
+  const b = $('tDel'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? המוזמנים יחזרו לרשימת בלי שולחן'; return; }
+  S.seating.tables = S.seating.tables.filter(x => x.id !== editT.id); $('tDlg').close(); await saveSeating();
+});
+$('tList').addEventListener('click', ev => { const b = ev.target.closest('[data-table]'); if (b) openTable(b.dataset.table); });
+$('tAdd').addEventListener('click', () => openTable(null));
+$('tBulk').addEventListener('click', () => { if (!ro) $('bDlg').showModal(); });
+$('bForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const n = Math.min(200, num($('bN').value) || 0), cap = num($('bCap').value) || 12, start = S.seating.tables.length;
+  for (let i = 1; i <= n; i++) S.seating.tables.push({id: uidGen('t') + i, name: 'שולחן ' + (start + i), cap, gs: []});
+  $('bDlg').close(); await saveSeating();
+});
+
+/* ---------- tasks ---------- */
+const TASK_TEMPLATE = [[12, 'קביעת תקציב כללי'], [12, 'בחירת אולם וסגירת תאריך'], [10, 'סגירת צלם סטילס ווידאו'], [10, 'סגירת די-ג׳יי / להקה'], [9, 'בחירת שמלת כלה'],
+  [6, 'פתיחת תיק נישואין ברבנות'], [6, 'בחירת רב לחופה'], [6, 'הדרכת חתנים וכלות'], [4, 'עיצוב והדפסת הזמנות'], [4, 'בחירת חברת אישורי הגעה'], [4, 'סגירת עיצוב האולם'],
+  [3, 'קניית טבעות נישואין'], [3, 'חליפה לחתן'], [3, 'ניסיון איפור ושיער'], [2, 'שליחת הזמנות למוזמנים'], [2, 'סידור רכב והסעות'],
+  [1, 'סגירת מספר מנות סופי באולם'], [1, 'סידורי הושבה'], [1, 'טעימות באולם'], [1, 'מדידה אחרונה לשמלה'], [0.25, 'אישור סופי מול כל הספקים'], [0.25, 'הכנת מעטפות תשלום לספקים'], [0.25, 'הכנת תיק ליום החתונה']];
+function taskRow(t) {
+  const late = !t.done && t.d && t.d < todayStr();
+  return `<li class="krow${t.done ? ' done' : ''}${late ? ' late' : ''}"><button type="button" class="kbox" data-ktoggle="${esc(t.id)}" role="checkbox" aria-checked="${!!t.done}" aria-label="${esc(t.t)}">${t.done ? '✓' : ''}</button>
+    <button type="button" class="ktxt" data-kopen="${esc(t.id)}"><span>${esc(t.t)}</span>${t.d ? `<small>${late ? 'באיחור · ' : ''}${esc(fmtD(t.d))}</small>` : ''}${t.n ? `<small>${esc(t.n)}</small>` : ''}</button></li>`;
+}
+function renderTasks() {
+  const td = todayStr(), wk = addDays(7), mo = addDays(31), open = S.tasks.filter(t => !t.done).sort((a, b) => (a.d || '9').localeCompare(b.d || '9') || (a.order || 0) - (b.order || 0));
+  const groups = [['באיחור', open.filter(t => t.d && t.d < td)], ['השבוע', open.filter(t => t.d && t.d >= td && t.d <= wk)], ['החודש', open.filter(t => t.d && t.d > wk && t.d <= mo)],
+    ['בהמשך', open.filter(t => t.d && t.d > mo)], ['בלי תאריך', open.filter(t => !t.d)]];
+  const done = S.tasks.filter(t => t.done);
+  $('kList').innerHTML = groups.filter(g => g[1].length).map(([h, l]) => `<section class="kgroup"><h3>${h} <span class="muted">${l.length}</span></h3><ul class="klist">${l.map(taskRow).join('')}</ul></section>`).join('') +
+    (done.length ? `<details class="kgroup"><summary><h3>בוצעו <span class="muted">${done.length}</span></h3></summary><ul class="klist">${done.map(taskRow).join('')}</ul></details>` : '') +
+    (!S.tasks.length ? `<div class="empty"><p>עוד אין משימות.</p>${ro ? '' : `<button type="button" class="btn pri" id="kTemplate">הוספת ${TASK_TEMPLATE.length} משימות מומלצות</button><p class="muted sm">${S.settings.date ? 'התאריכים יחושבו לפי תאריך החתונה.' : 'כדאי להגדיר קודם תאריך חתונה, ואז המשימות יקבלו תאריכים.'}</p>`}</div>` : '');
+}
+async function toggleTask(id) {
+  if (ro) return;
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  t.done = !t.done; renderAll(); const {id: i, ...d} = t; await save('tasks/' + i, d);
+}
+let editK = null;
+function openTask(id) {
+  if (ro) return;
+  editK = id ? S.tasks.find(x => x.id === id) : null;
+  const t = editK || {t: '', d: '', n: '', done: false};
+  $('kDlgT').textContent = editK ? 'עריכת משימה' : 'משימה חדשה';
+  $('kT').value = t.t; $('kD').value = t.d || ''; $('kN').value = t.n || ''; $('kDone').checked = !!t.done;
+  $('kDel').hidden = !editK; $('kDel').dataset.sure = ''; $('kDel').textContent = 'מחיקה';
+  $('kDlg').showModal();
+}
+$('kForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const t = {...(editK || {id: uidGen('k'), order: S.tasks.length}), t: $('kT').value.trim(), d: $('kD').value || '', n: $('kN').value.trim(), done: $('kDone').checked};
+  const i = S.tasks.findIndex(x => x.id === t.id); i >= 0 ? S.tasks[i] = t : S.tasks.push(t);
+  $('kDlg').close(); renderAll(); const {id, ...d} = t; await save('tasks/' + id, d);
+});
+$('kDel').addEventListener('click', async () => {
+  const b = $('kDel'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחצו שוב'; return; }
+  const id = editK.id; $('kDlg').close(); S.tasks = S.tasks.filter(x => x.id !== id); renderAll(); await remove('tasks/' + id);
+});
+$('kQuick').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (ro) return;
+  const title = $('kqT').value.trim(); if (!title) return;
+  const t = {id: uidGen('k'), t: title, d: $('kqD').value || '', n: '', done: false, order: S.tasks.length};
+  S.tasks.push(t); $('kqT').value = ''; $('kqD').value = ''; renderAll(); const {id, ...d} = t; await save('tasks/' + id, d);
+});
+$('kList').addEventListener('click', async ev => {
+  if (!ev.target.closest('#kTemplate')) return;
+  const wd = S.settings.date ? new Date(S.settings.date + 'T00:00:00') : null;
+  const list = TASK_TEMPLATE.map(([m, title], i) => {
+    let d = '';
+    if (wd) { const x = new Date(wd); if (m < 1) x.setDate(x.getDate() - Math.round(m * 28)); else x.setMonth(x.getMonth() - m); d = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+    return {id: uidGen('k') + i, t: title, d, n: '', done: false, order: i};
+  });
+  S.tasks.push(...list); renderAll();
+  if (demo) return;
+  const now = new Date().toISOString();
+  const {error} = await sb.from('items').upsert(list.map(({id, ...d}) => ({user_id: uid, id: 'tasks/' + id, kind: 'tasks', data: d, updated_at: now})), {onConflict: 'user_id,id'});
+  if (error) { for (const {id, ...d} of list) enqueue({id: 'tasks/' + id, data: d, at: now}); note('נשמר במכשיר ויסונכרן כשתחזור הקליטה'); } else note(`נוספו ${list.length} משימות ✓`);
+});
+
+/* ---------- event day: timeline, payments of the day, vendor phones ---------- */
+const TL_TEMPLATE = [['12:00', 'התארגנות כלה'], ['13:00', 'התארגנות חתן'], ['16:00', 'צילומי זוג'], ['18:00', 'הגעה לאולם'], ['19:00', 'קבלת פנים'], ['20:30', 'חופה וקידושין'],
+  ['21:00', 'כניסה לאולם וריקוד ראשון'], ['21:30', 'מנה ראשונה'], ['22:00', 'ריקודים'], ['23:30', 'קינוח ועוגה'], ['00:30', 'סיום ותשלום לספקים']];
+function dayPays() {
+  const out = [], wd = S.settings.date;
+  for (const e of S.expenses) {
+    if (e.pays?.length) { for (const p of e.pays) if (!p.done && (p.day || (wd && p.d === wd))) out.push({e, p}); }
+    else { const t = total(e), rest = t != null ? t - paidOf(e) : 0; if (e.status === 'נסגר' && rest > 0 && /ביום האירוע|ביום החתונה/.test(e.notes || '')) out.push({e, p: null, a: rest}); }
+  }
+  return out;
+}
+function vendorLine(e) {
+  return `<li class="prow"><span><b>${esc(e.desc || e.cat)}</b><small>${esc(e.cat)}${e.cn ? ' · ' + esc(e.cn) : ''}</small></span>${e.cp ? `<a class="btn ghost sm" href="tel:${esc(telOf(e.cp))}" aria-label="חיוג ל${esc(e.desc || e.cat)}"><svg><use href="#i-phone"/></svg><span dir="ltr">${esc(e.cp)}</span></a>${waNum(e.cp) ? `<a class="btn ghost sm" href="https://wa.me/${waNum(e.cp)}" target="_blank" rel="noopener" aria-label="WhatsApp ל${esc(e.desc || e.cat)}"><svg><use href="#i-wa"/></svg></a>` : ''}` : (ro ? '' : `<button type="button" class="btn ghost sm" data-openexp="${esc(e.id)}">+ טלפון</button>`)}</li>`;
+}
+function renderDay() {
+  const st = S.settings;
+  let cd = 'הגדירו תאריך חתונה בפרטי החתונה';
+  if (st.date) { const days = Math.ceil((new Date(st.date + 'T00:00:00') - new Date()) / 864e5); cd = days > 0 ? `עוד ${days} ימים` : days === 0 ? 'היום! מזל טוב' : 'מזל טוב!'; }
+  const coming = S.groups.reduce((s, g) => s + g.guests.reduce((a, x) => a + (x.e > 0 ? x.e : 0), 0), 0);
+  $('dayHero').innerHTML = `<b class="big">${esc(cd)}</b><span>${esc(fmtD(st.date, true))}${st.time ? ' · קבלת פנים ' + esc(st.time) : ''}${st.venue ? ' · ' + esc(st.venue) : ''}</span><span class="muted">${coming} אישרו הגעה · ${(S.seating.tables || []).length} שולחנות</span>`;
+  const items = [...(S.timeline.items || [])].sort((a, b) => tlKey(a.tm) - tlKey(b.tm));
+  $('tlList').innerHTML = items.map(i => `<li><button type="button" class="tlitem" data-tl="${esc(i.id)}"><span class="tm">${esc(i.tm)}</span><span><b>${esc(i.t)}</b>${i.n ? `<small>${esc(i.n)}</small>` : ''}</span></button></li>`).join('') ||
+    `<li class="empty">עוד אין לו״ז.${ro ? '' : ' <button type="button" class="link" id="tlTemplate">הוספת לו״ז לדוגמה</button>'}</li>`;
+  const dp = dayPays(), sum = dp.reduce((s, x) => s + (x.p ? x.p.a || 0 : x.a), 0);
+  $('dayPays').innerHTML = dp.map(x => payLine(x.e, x.p, x.a)).join('') + (dp.length ? `<li class="prow total"><span><b>סה״כ לשלם ביום האירוע</b></span><span class="num">${esc(money(sum))}</span></li>` : '<li class="empty">אין תשלומים שמסומנים ליום האירוע</li>');
+  const vs = S.expenses.filter(e => e.cp);
+  $('dayVendors').innerHTML = vs.map(vendorLine).join('') || '<li class="empty">עוד לא נשמרו טלפונים של ספקים. מוסיפים אותם בחלון של כל הוצאה.</li>';
+}
+const tlKey = tm => { const [h, m] = String(tm || '0:0').split(':').map(Number); return ((h < 5 ? h + 24 : h) * 60) + (m || 0); };
+let editL = null;
+function openTl(id) {
+  if (ro) return;
+  editL = id ? S.timeline.items.find(x => x.id === id) : null;
+  const i = editL || {tm: '', t: '', n: ''};
+  $('lDlgT').textContent = editL ? 'עריכת פריט' : 'פריט חדש בלו״ז';
+  $('lTm').value = i.tm; $('lT').value = i.t; $('lN').value = i.n || '';
+  $('lDel').hidden = !editL; $('lDel').dataset.sure = ''; $('lDel').textContent = 'מחיקה';
+  $('lDlg').showModal();
+}
+async function saveTl() { renderAll(); await save('meta/timeline', {items: S.timeline.items}); }
+$('lForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const it = {id: editL?.id || uidGen('l'), tm: $('lTm').value, t: $('lT').value.trim(), n: $('lN').value.trim()};
+  const i = S.timeline.items.findIndex(x => x.id === it.id); i >= 0 ? S.timeline.items[i] = it : S.timeline.items.push(it);
+  $('lDlg').close(); await saveTl();
+});
+$('lDel').addEventListener('click', async () => {
+  const b = $('lDel'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחצו שוב'; return; }
+  S.timeline.items = S.timeline.items.filter(x => x.id !== editL.id); $('lDlg').close(); await saveTl();
+});
+$('tlAdd').addEventListener('click', () => openTl(null));
+$('tlList').addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-tl]'); if (b) { openTl(b.dataset.tl); return; }
+  if (ev.target.closest('#tlTemplate')) { S.timeline.items = TL_TEMPLATE.map(([tm, t], i) => ({id: uidGen('l') + i, tm, t, n: ''})); await saveTl(); }
+});
+
+/* ---------- vendors ---------- */
+function renderVendors() {
+  const q = $('vQ').value.trim().toLowerCase();
+  const list = S.expenses.filter(e => !q || `${e.desc} ${e.cat} ${e.cn} ${e.cp}`.toLowerCase().includes(q));
+  const withP = list.filter(e => e.cp), without = list.filter(e => !e.cp);
+  const card = e => { const t = total(e), rest = e.status === 'נסגר' && t != null ? t - paidOf(e) : null;
+    return `<li class="vcard"><div class="vtop"><span><b>${esc(e.desc || e.cat)}</b><small>${esc(e.cat)}${e.cn ? ' · ' + esc(e.cn) : ''}</small></span>${ro ? '' : `<button type="button" class="icon sm" data-openexp="${esc(e.id)}" aria-label="עריכת ${esc(e.desc || e.cat)}">✎</button>`}</div>
+      <div class="vact">${e.cp ? `<a class="btn ghost sm" href="tel:${esc(telOf(e.cp))}"><svg><use href="#i-phone"/></svg><span dir="ltr">${esc(e.cp)}</span></a>${waNum(e.cp) ? `<a class="btn ghost sm" href="https://wa.me/${waNum(e.cp)}" target="_blank" rel="noopener"><svg><use href="#i-wa"/></svg>WhatsApp</a>` : ''}` : ''}${rest > 0 ? `<span class="chip c-due">יתרה ${esc(money(rest))}</span>` : t != null && e.status === 'נסגר' ? '<span class="chip c-done">שולם</span>' : ''}</div></li>`; };
+  $('vList').innerHTML = `<ul class="vlist">${withP.map(card).join('') || '<li class="empty">עוד אין ספקים עם טלפון</li>'}</ul>` +
+    (without.length ? `<details class="kgroup"><summary><h3>בלי טלפון <span class="muted">${without.length}</span></h3></summary><ul class="vlist">${without.map(card).join('')}</ul></details>` : '');
+}
+$('vQ').addEventListener('input', renderVendors);
+
+/* ---------- more ---------- */
+function renderMore() {
+  const openT = S.tasks.filter(t => !t.done).length, late = S.tasks.filter(t => !t.done && t.d && t.d < todayStr()).length;
+  const tiles = [
+    ['day', 'i-cal', 'יום האירוע', 'לו״ז, תשלומים ביום האירוע וטלפונים'],
+    ['tasks', 'i-check', 'משימות', openT ? `${openT} פתוחות${late ? ` · ${late} באיחור` : ''}` : 'צ׳קליסט לקראת החתונה'],
+    ['vendors', 'i-phone', 'ספקים וטלפונים', `${S.expenses.filter(e => e.cp).length} ספקים עם טלפון`],
+    ['export', 'i-down', 'ייצוא לאקסל', 'כל הנתונים בקובץ אחד'],
+    ...(ro ? [] : [['share', 'i-share', 'שיתוף לצפייה', S.settings.share ? 'השיתוף פעיל' : 'קישור להורים, בלי עריכה'], ['profile', 'i-gear', 'פרטי החתונה', 'שמות, תאריך, מקום, נוסח הזמנה וייבוא'], ['logout', 'i-out', 'יציאה', '']])];
+  $('moreTiles').innerHTML = tiles.map(([k, ic, t, sub]) => `<button type="button" class="tile" data-tile="${k}"><svg><use href="#${ic}"/></svg><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`).join('');
+}
+$('moreTiles').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-tile]'); if (!b) return;
+  const k = b.dataset.tile;
+  if (['day', 'tasks', 'vendors'].includes(k)) go(k);
+  else if (k === 'export') exportXlsx();
+  else if (k === 'share') openShare();
+  else if (k === 'profile') openProfile(false);
+  else if (k === 'logout' && sb) sb.auth.signOut();
+});
+
+/* ---------- export to Excel ---------- */
+function exportXlsx() {
+  if (!window.XLSX) { note('רכיב האקסל לא נטען. נסו שוב כשיש קליטה'); return; }
+  const SI = sideInfo(), so = seatOf(), wb = XLSX.utils.book_new();
+  const sheet = (name, rows, widths) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = widths.map(w => ({wch: w})); XLSX.utils.book_append_sheet(wb, ws, name); };
+  sheet('רשימת הוצאות', [['קטגוריה', 'תיאור', 'מחיר ליחידה', 'כמות', 'סטטוס', 'שולם', 'סה"כ', 'יתרת תשלום', 'הערות', 'איש קשר', 'טלפון'],
+    ...S.expenses.map(e => { const t = total(e), pd = paidOf(e); return [e.cat, e.desc, e.price, e.qty, e.status, pd, t, e.status === 'נסגר' && t != null ? t - pd : null, e.notes, e.cn || '', e.cp || '']; })], [14, 24, 12, 8, 10, 10, 10, 12, 30, 14, 14]);
+  sheet('תשלומים', [['ספק', 'קטגוריה', 'סכום', 'תאריך', 'שולם', 'ביום האירוע', 'הערה'],
+    ...S.expenses.flatMap(e => (e.pays || []).map(p => [e.desc || e.cat, e.cat, p.a, p.d, p.done ? 'כן' : 'לא', p.day ? 'כן' : '', p.n || '']))], [22, 14, 10, 12, 8, 12, 24]);
+  const gRows = [['שם', 'קטגוריה', 'מספר טלפון', 'כמות', 'צפויים להגיע', 'חינה', 'ילדים', 'התלבטות', 'מתנה', 'שולחן', 'הערה מהאורח']];
+  for (const g of S.groups) { const i = SI.get(g.id); for (const x of g.guests) gRows.push([x.n, `${sideShort(i.side)}- ${i.label}`, x.ph || '', x.q, x.e, x.h || null, x.k || null, x.m ? '?' : '', x.g || null, so.get(x.id)?.name || '', x.rn || '']); }
+  sheet('מוזמנים', gRows, [24, 26, 14, 7, 12, 7, 7, 9, 9, 12, 26]);
+  sheet('הושבה', [['שולחן', 'מקומות', 'מוזמן', 'אנשים'], ...(S.seating.tables || []).flatMap(t => (t.gs || []).map(id => { const r = guestById(id); return r ? [t.name, t.cap, r.x.n, seatCount(r.x)] : null; }).filter(Boolean))], [12, 8, 26, 8]);
+  sheet('משימות', [['משימה', 'תאריך יעד', 'בוצע', 'הערות'], ...S.tasks.map(t => [t.t, t.d, t.done ? 'כן' : 'לא', t.n || ''])], [32, 12, 8, 30]);
+  sheet('לו"ז יום החתונה', [['שעה', 'מה קורה', 'פרטים'], ...[...(S.timeline.items || [])].sort((a, b) => tlKey(a.tm) - tlKey(b.tm)).map(i => [i.tm, i.t, i.n || ''])], [8, 28, 34]);
+  wb.Workbook = {Views: [{RTL: true}]};
+  XLSX.writeFile(wb, `WedPlan-${todayStr()}.xlsx`);
+  note('הקובץ ירד ✓');
+}
+
+/* ---------- view-only sharing ---------- */
+const shareLink = t => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?v=${t}`;
+function openShare() {
+  const t = S.settings.share;
+  $('shBody').innerHTML = t ? `<p class="calc" dir="ltr">${esc(shareLink(t))}</p>
+    <div class="acts left"><button type="button" class="btn pri" id="shCopy">העתקת הקישור</button><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent('הקישור לצפייה בתכנון החתונה שלנו: ' + shareLink(t))}" target="_blank" rel="noopener"><svg><use href="#i-wa"/></svg>שליחה ב-WhatsApp</a></div>
+    <p class="muted sm">ביטול השיתוף מנתק את הקישור. אם תיצרו קישור חדש, הוא יהיה שונה.</p>
+    <div class="acts left"><button type="button" class="btn ghost danger" id="shOff">ביטול השיתוף</button></div>` :
+    `<div class="acts left"><button type="button" class="btn pri" id="shOn">יצירת קישור לצפייה</button></div>`;
+  $('shDlg').showModal();
+}
+$('shDlg').addEventListener('click', async ev => {
+  if (ev.target.closest('#shCopy')) { copyText(shareLink(S.settings.share)); return; }
+  if (ev.target.closest('#shOn')) { S.settings = {...S.settings, share: newToken()}; await save('meta/settings', S.settings); openShare(); renderMore(); return; }
+  if (ev.target.closest('#shOff')) { const {share, ...rest} = S.settings; S.settings = rest; await save('meta/settings', S.settings); $('shDlg').close(); renderMore(); note('השיתוף בוטל'); }
+});
+
+/* ---------- expense categories: rename / delete ---------- */
+let editX = null;
+function openXCat(cat) {
+  if (ro) return;
+  editX = cat; const n = S.expenses.filter(e => e.cat === cat).length;
+  $('xName').value = cat; $('xInfo').textContent = `${n} הוצאות בקטגוריה. שינוי השם יחול על כולן. שם של קטגוריה קיימת יאחד ביניהן.`;
+  $('xDel').dataset.sure = ''; $('xDel').textContent = 'מחיקת הקטגוריה';
+  $('xDlg').showModal();
+}
+async function saveMany(list) { for (const e of list) { const {id, ...data} = e; await save('expenses/' + id, {...data, id}); } }
+$('xForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const nm = $('xName').value.trim(); if (!nm || nm === editX) { $('xDlg').close(); return; }
+  const list = S.expenses.filter(e => e.cat === editX); list.forEach(e => e.cat = nm);
+  $('xDlg').close(); renderAll(); await saveMany(list); note('שם הקטגוריה עודכן ✓');
+});
+$('xDel').addEventListener('click', async () => {
+  const b = $('xDel'), list = S.expenses.filter(e => e.cat === editX);
+  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = `זה ימחק ${list.length} הוצאות. לחצו שוב`; return; }
+  $('xDlg').close(); S.expenses = S.expenses.filter(e => e.cat !== editX); renderAll();
+  for (const e of list) await remove('expenses/' + e.id);
+  note('הקטגוריה נמחקה');
+});
+
+/* ---------- guest categories: move up / down ---------- */
+async function moveCat(dir) {
+  if (!editC) return;
+  const SI = sideInfo(), side = SI.get(editC.id).side, sibs = S.groups.filter(g => SI.get(g.id).side === side);
+  const i = sibs.indexOf(editC), j = i + dir; if (j < 0 || j >= sibs.length) return;
+  sibs.forEach((g, k) => g.order = k); const other = sibs[j];
+  [editC.order, other.order] = [other.order, editC.order];
+  S.groups.sort((a, b) => (SI.get(a.id).side === SI.get(b.id).side ? (a.order || 0) - (b.order || 0) : 0));
+  const da = grpDoc(editC), db = grpDoc(other); renderAll();
+  await save('guestgroups/' + editC.id, da); await save('guestgroups/' + other.id, db);
+}
+$('cUp').addEventListener('click', () => moveCat(-1));
+$('cDown').addEventListener('click', () => moveCat(1));
+
+/* ---------- public RSVP page (?r=token) ---------- */
+async function initRsvp(tok) {
+  screen('rsvp');
+  const box = $('rsvpBox');
+  box.innerHTML = '<img class="logo-lg" src="logo-mark.svg" alt="" width="96" height="72"><p class="muted">טוען…</p>';
+  const {data, error} = await sb.rpc('rsvp_get', {tok});
+  if (error || !data) { box.innerHTML = '<img class="logo-lg" src="logo-mark.svg" alt="" width="96" height="72"><h1>הקישור לא נמצא</h1><p class="muted">ייתכן שהוא הועתק חלקית. בקשו מהזוג לשלוח אותו שוב.</p>'; return; }
+  const d = data, answered = d.e != null && d.rt;
+  const draw = (msg) => {
+    box.innerHTML = `<img class="logo-lg" src="logo-mark.svg" alt="" width="96" height="72">
+      <h1>${esc(d.groom || '')}${d.groom && d.bride ? ' & ' : ''}${esc(d.bride || '')} מתחתנים!</h1>
+      <p class="rsvp-when">${esc(fmtD(d.date, true))}${d.time ? `<br>קבלת פנים ${esc(d.time)}` : ''}${d.venue ? `<br>${esc(d.venue)}` : ''}</p>
+      <p class="rsvp-hi">שלום ${esc(d.n)}, נשמח לדעת אם תגיעו</p>
+      ${msg ? `<p class="calc">${esc(msg)}</p>` : ''}
+      <form id="rsvpForm" class="rsvp-form">
+        <div class="seg" role="radiogroup" aria-label="האם תגיעו" id="rsvpYes">
+          <button type="button" role="radio" data-v="1" aria-checked="${d.e == null || d.e > 0}">מגיעים 🎉</button>
+          <button type="button" role="radio" data-v="0" aria-checked="${d.e === 0}">לא נוכל להגיע</button>
+        </div>
+        <label id="rsvpCntWrap">כמה תהיו?<div class="stepper"><button type="button" class="icon" data-step="-1" aria-label="פחות">−</button><input type="number" id="rsvpCnt" min="1" max="30" inputmode="numeric" value="${d.e > 0 ? d.e : d.q || 1}"><button type="button" class="icon" data-step="1" aria-label="יותר">+</button></div></label>
+        <label>רוצים להוסיף משהו? (רשות)<textarea id="rsvpNote" rows="2" maxlength="300">${esc(d.rn || '')}</textarea></label>
+        <button class="btn pri wide" type="submit">${d.rt ? 'עדכון התשובה' : 'שליחת התשובה'}</button>
+        <p class="err" id="rsvpErr" role="alert"></p>
+      </form>`;
+    const yes = () => box.querySelector('#rsvpYes [aria-checked=true]')?.dataset.v !== '0';
+    const sync = () => { box.querySelector('#rsvpCntWrap').hidden = !yes(); };
+    box.querySelector('#rsvpYes').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; box.querySelectorAll('#rsvpYes [role=radio]').forEach(x => x.setAttribute('aria-checked', x === b)); sync(); });
+    box.querySelector('.stepper').addEventListener('click', ev => { const b = ev.target.closest('[data-step]'); if (!b) return; const i = box.querySelector('#rsvpCnt'); i.value = Math.min(30, Math.max(1, (num(i.value) || 1) + +b.dataset.step)); });
+    sync();
+    box.querySelector('#rsvpForm').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const coming = yes() ? Math.min(30, Math.max(1, num(box.querySelector('#rsvpCnt').value) || 1)) : 0, noteTxt = box.querySelector('#rsvpNote').value.trim();
+      const r = await sb.rpc('rsvp_set', {tok, coming, note: noteTxt});
+      if (r.error || !r.data) { box.querySelector('#rsvpErr').textContent = 'לא הצלחנו לשמור. נסו שוב בעוד רגע.'; return; }
+      d.e = coming; d.rn = noteTxt; d.rt = new Date().toISOString();
+      draw(coming ? `תודה! רשמנו ${coming} ${coming === 1 ? 'מגיע' : 'מגיעים'}. מחכים לראות אתכם ❤️` : 'תודה שעדכנתם. נתגעגע!');
+    });
+  };
+  draw(answered ? `כבר עניתם: ${d.e > 0 ? d.e + ' מגיעים' : 'לא מגיעים'}. אפשר לעדכן כאן.` : '');
+}
+
+/* ---------- view-only page (?v=token) ---------- */
+async function initShared(tok) {
+  ro = true; document.body.classList.add('ro'); $('roBadge').hidden = false;
+  screen('app'); show(location.hash.slice(1));
+  const load = async () => {
+    const {data, error} = await sb.rpc('share_get', {tok});
+    if (error) { note('אין חיבור. מנסה שוב…', 4000); return; }
+    if (!data || !data.length) { screen('rsvp'); $('rsvpBox').innerHTML = '<img class="logo-lg" src="logo-mark.svg" alt="" width="96" height="72"><h1>הקישור לא פעיל</h1><p class="muted">ייתכן שהשיתוף בוטל. בקשו קישור חדש.</p>'; return; }
+    S = blankS(); data.forEach(r => applyRow(typeof r === 'string' ? JSON.parse(r) : r)); renderAll();
+  };
+  await load(); setInterval(load, 60000);
+}
+
 /* ---------- start ---------- */
-const screen = n => { for (const x of ['login', 'setup', 'onboard', 'app']) $(x).hidden = x !== n; };
+const screen = n => { for (const x of ['login', 'setup', 'onboard', 'app', 'reset', 'rsvp']) $(x).hidden = x !== n; };
 let parsed = null, channel = null;
 
 /* login / signup */
@@ -452,6 +998,24 @@ $('loginForm').addEventListener('submit', async ev => {
   }
 });
 
+$('lForgot').addEventListener('click', async () => {
+  const err = $('lErr'), email = $('lEmail').value.trim(); err.className = 'err';
+  if (!email) { err.textContent = 'כתבו קודם את האימייל שלכם בשדה למעלה'; $('lEmail').focus(); return; }
+  const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname});
+  if (error) { err.textContent = 'לא הצלחנו לשלוח: ' + error.message; return; }
+  err.className = 'ok'; err.textContent = 'אם האימייל רשום, נשלח אליו קישור לבחירת סיסמה חדשה. בדקו גם בספאם.';
+});
+let recovering = false, entered = false;
+$('resetForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); const err = $('rErr'), p = $('rPass').value;
+  if (p.length < 6) { err.textContent = 'הסיסמה צריכה להיות לפחות 6 תווים'; return; }
+  if (p !== $('rPass2').value) { err.textContent = 'הסיסמאות לא תואמות'; return; }
+  const {data, error} = await sb.auth.updateUser({password: p});
+  if (error) { err.textContent = 'לא הצלחנו לעדכן: ' + error.message; return; }
+  recovering = false; history.replaceState(null, '', location.pathname);
+  note('הסיסמה עודכנה ✓'); const {data: s2} = await sb.auth.getSession(); if (s2.session && !entered) { entered = true; enterApp(s2.session); }
+});
+
 /* onboarding / profile */
 function openProfile(first) {
   const st = S.settings; parsed = null;
@@ -460,6 +1024,7 @@ function openProfile(first) {
   $('obSubmit').textContent = first ? 'יוצאים לדרך' : 'שמירה'; $('obBack').hidden = first;
   $('oGroom').value = st.groom || ''; $('oBride').value = st.bride || ''; $('oDate').value = st.date || '';
   $('oPortions').value = st.portions || ''; $('oGift').value = st.avgGift || '';
+  $('oTime').value = st.time || ''; $('oVenue').value = st.venue || ''; $('oMsg').value = st.msg || DEFAULT_MSG;
   $('oFile').value = ''; $('oFileName').textContent = 'בחירת קובץ אקסל'; $('oFileInfo').textContent = ''; $('obErr').textContent = '';
   screen('onboard'); $('oGroom').focus();
 }
@@ -476,9 +1041,10 @@ $('oFile').addEventListener('change', async () => {
   } catch (e) { parsed = null; $('oFileInfo').textContent = 'לא הצלחתי לקרוא את הקובץ: ' + (e.message || e); }
 });
 $('obBack').addEventListener('click', () => screen('app'));
+$('oMsgReset').addEventListener('click', () => { $('oMsg').value = DEFAULT_MSG; });
 $('obForm').addEventListener('submit', async ev => {
   ev.preventDefault(); $('obErr').textContent = '';
-  const settings = {...S.settings, groom: $('oGroom').value.trim(), bride: $('oBride').value.trim(), date: $('oDate').value || '', portions: num($('oPortions').value) || 0, avgGift: num($('oGift').value) || 0};
+  const settings = {...S.settings, groom: $('oGroom').value.trim(), bride: $('oBride').value.trim(), date: $('oDate').value || '', portions: num($('oPortions').value) || 0, avgGift: num($('oGift').value) || 0, time: $('oTime').value || '', venue: $('oVenue').value.trim(), msg: $('oMsg').value.trim() === DEFAULT_MSG ? '' : $('oMsg').value.trim()};
   const btn = $('obSubmit'); btn.disabled = true;
   try {
     if (demo) { S.settings = settings; if (parsed) { const SI = sideInfo(parsed.groups, settings); parsed.groups.forEach(g => { const i = SI.get(g.id); g.side = i.side; g.name = i.label; }); S.expenses = parsed.expenses; S.groups = parsed.groups; } }
@@ -486,7 +1052,7 @@ $('obForm').addEventListener('submit', async ev => {
       if (parsed) { const SI = sideInfo(parsed.groups, settings); parsed.groups.forEach(g => { const i = SI.get(g.id); g.side = i.side; g.name = i.label; }); await replaceAll({...parsed, settings}); }
       const {error} = await sb.from('items').upsert({user_id: uid, id: 'meta/settings', kind: 'meta', data: settings, updated_at: new Date().toISOString()}, {onConflict: 'user_id,id'});
       if (error) throw error;
-      S.settings = settings; if (parsed) { S.expenses = []; S.groups = []; (await loadAll()).forEach(applyRow); }
+      S.settings = settings; if (parsed) { S = blankS(); (await loadAll()).forEach(applyRow); }
     }
     screen('app'); show(parsed ? 'summary' : location.hash.slice(1)); renderAll(); note(parsed ? 'הנתונים יובאו ✓' : 'נשמר ✓');
   } catch (e) { $('obErr').textContent = 'השמירה נכשלה: ' + (e.message || e); }
@@ -496,32 +1062,48 @@ $('profile').addEventListener('click', () => openProfile(false));
 
 async function enterApp(session) {
   uid = session.user.id;
-  S = {settings: {avgGift: 450, portions: 0}, expenses: [], groups: []};
-  try { (await loadAll()).forEach(applyRow); } catch (err) { screen('app'); note('טעינת הנתונים נכשלה: ' + (err.message || err), 0); return; }
+  S = blankS();
+  let fromCache = false;
+  try { const c = JSON.parse(localStorage.getItem(cKey()) || 'null'); if (c && c.settings) { S = {...blankS(), ...c}; fromCache = true; screen('app'); show(location.hash.slice(1)); renderAll(); } } catch (e) {}
+  try {
+    await flushQ();
+    const rows = await loadAll(); S = blankS(); rows.forEach(applyRow);
+    for (const op of readQ()) { if (op.del) dropRow(op.id); else applyRow({id: op.id, kind: kindOf(op.id), data: op.data}); }
+  } catch (err) {
+    if (fromCache) { note('אין קליטה: מוצגים הנתונים האחרונים מהמכשיר. שינויים יסונכרנו כשתחזור הקליטה', 6000); }
+    else { screen('app'); note('טעינת הנתונים נכשלה: ' + (err.message || err), 0); return; }
+  }
   const hasProfile = S.settings.groom || S.settings.bride;
   if (!hasProfile) { openProfile(true); } else { screen('app'); show(location.hash.slice(1)); renderAll(); }
   channel = sb.channel('items-' + uid).on('postgres_changes', {event: '*', schema: 'public', table: 'items', filter: 'user_id=eq.' + uid}, p => {
     if (p.eventType === 'DELETE') { if (p.old?.id && (!p.old.user_id || p.old.user_id === uid)) dropRow(p.old.id); } else applyRow(p.new);
     renderAll();
   }).subscribe();
+  setInterval(() => { if (readQ().length) flushQ(); }, 30000);
 }
 function init() {
   const C = window.APP_CONFIG || {};
   if (C.DEMO) {
     demo = true; screen('app'); show(location.hash.slice(1)); $('logout').hidden = true;
     fetch('seed.json').then(r => r.json()).then(s => {
-      S = {settings: {groom: 'נתנאל', bride: 'סיטאר', ...s.settings}, expenses: s.expenses, groups: s.groups}; renderAll();
+      S = {...blankS(), settings: {groom: 'נתנאל', bride: 'סיטאר', date: addDays(201), time: '19:00', venue: 'גני הצבי', ...s.settings}, expenses: s.expenses, groups: s.groups}; renderAll();
       note('תצוגה מקדימה: אפשר לנסות הכל, שום דבר לא נשמר', 4000);
     });
     return;
   }
   if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY || C.SUPABASE_URL.includes('YOUR')) { screen('setup'); return; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const qs = new URLSearchParams(location.search);
+  recovering = /type=recovery/.test(location.hash);
   sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+  if (qs.get('r')) { initRsvp(qs.get('r')); return; }
+  if (qs.get('v')) { initShared(qs.get('v')); return; }
   $('logout').addEventListener('click', () => sb.auth.signOut());
-  let entered = false;
-  sb.auth.onAuthStateChange((_e, session) => {
+  sb.auth.onAuthStateChange((ev, session) => {
+    if (ev === 'PASSWORD_RECOVERY') recovering = true;
+    if (session && recovering) { screen('reset'); return; }
     if (session && !entered) { entered = true; setTimeout(() => enterApp(session), 0); }
-    if (!session) { entered = false; uid = null; if (channel) sb.removeChannel(channel); channel = null; S = {settings: {}, expenses: [], groups: []}; screen('login'); }
+    if (!session) { entered = false; uid = null; if (channel) sb.removeChannel(channel); channel = null; S = blankS(); screen('login'); }
   });
 }
 init();

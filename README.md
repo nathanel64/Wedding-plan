@@ -10,6 +10,9 @@
 4. רשות: **Authentication ← Sign In / Providers ← Email**. אפשר לכבות את **Confirm email** כדי שנרשמים ייכנסו מיד, בלי מייל אישור.
 5. **Authentication ← URL Configuration**: ב-**Site URL** שמים את כתובת האתר מ-Vercel, אחרי שתקבלו אותה. כך הקישור במייל האישור יחזיר לאתר.
 
+### עדכון v2 (אישורי הגעה ושיתוף לצפייה)
+מריצים פעם אחת גם את `supabase-v2.sql` ב-SQL Editor. בלי זה דף אישור ההגעה וקישור הצפייה לא יעבדו.
+
 ## 2. Vercel
 1. נרשמים ב-https://vercel.com עם חשבון GitHub.
 2. ב-github.com לוחצים **New repository**, ואז **uploading an existing file** וגוררים פנימה את כל הקבצים מהתיקייה. באייפון: קודם פותחים את ה-zip באפליקציית "קבצים".
