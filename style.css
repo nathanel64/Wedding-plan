@@ -496,3 +496,7 @@ body.rows li.swiping::before{border-radius:0}
 .evmrow .num{font-weight:800}
 .fold .ring{max-width:220px;margin-inline:auto}
 @media (max-width:760px){details.fold .hero .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.tcard .ttag{display:block;font-weight:600;font-size:.78rem;color:var(--rose)}
+label.chk{display:flex;align-items:center;gap:10px;font-weight:600}
+label.chk input{width:22px;height:22px;accent-color:var(--rose)}

@@ -690,7 +690,7 @@ function renderSeating() {
     const n = tablePeople(t), c = t.cap || 0, pct = c ? Math.min(100, n / c * 100) : 0, over = c && n > c;
     const names = (t.gs || []).map(id => guestById(id)?.x.n).filter(Boolean);
     return `<button type="button" class="tcard${over ? ' over' : ''}" data-table="${esc(t.id)}" aria-label="${esc(t.name)}: ${n} מתוך ${c}">
-      <span class="tname">${esc(t.name)}</span><span class="tnum">${n}<small>/${c}</small></span>
+      <span class="tname">${esc(t.name)}${t.tag ? `<small class="ttag">${esc(t.tag)}</small>` : ''}</span><span class="tnum">${n}<small>/${c}</small></span>
       <span class="prog"><i style="width:${pct.toFixed(0)}%"></i></span>
       <small class="tnames">${esc(names.slice(0, 4).join(', '))}${names.length > 4 ? ` ועוד ${names.length - 4}` : ''}</small></button>`;
   }).join('') || '<p class="empty">עדיין אין שולחנות. לחצו "+ כמה שולחנות" כדי ליצור את כולם בבת אחת.</p>';
@@ -711,11 +711,13 @@ function renderTableDlg() {
   $('tSeated').innerHTML = editT.gs.map(id => { const r = guestById(id); if (!r) return ''; return `<li class="prow"><span><b>${esc(r.x.n)}</b><small>${esc(sideInfo().get(r.g.id)?.label || '')}</small></span><span class="num">${seatCount(r.x)}</span><button type="button" class="icon sm" data-unseat="${esc(id)}" aria-label="הוצאת ${esc(r.x.n)} מהשולחן">✕</button></li>`; }).join('') || '<li class="empty">עוד אין מוזמנים בשולחן</li>';
   const q = $('tQ').value.trim().toLowerCase(), so = seatOf(), SI = sideInfo(), list = [];
   for (const g of S.groups) for (const x of g.guests) {
-    if (editT.gs.includes(x.id) || (so.has(x.id) && so.get(x.id).id !== editT.id) || !seatCount(x)) continue;
+    const other = so.has(x.id) && so.get(x.id).id !== editT.id ? so.get(x.id) : null;
+    if (editT.gs.includes(x.id) || !seatCount(x) || (other && !q)) continue;
     if (q && !`${x.n} ${SI.get(g.id)?.label}`.toLowerCase().includes(q)) continue;
-    list.push({g, x}); if (list.length >= 40) break;
+    list.push({g, x, other}); if (list.length >= 40) break;
   }
-  $('tPick').innerHTML = list.map(({g, x}) => `<li class="prow"><span><b>${esc(x.n)}</b><small>${esc(SI.get(g.id)?.label || '')}</small></span><span class="num">${seatCount(x)}</span><button type="button" class="btn ghost sm" data-seat="${esc(x.id)}">+ הושבה</button></li>`).join('') || '<li class="empty">אין מוזמנים פנויים שמתאימים לחיפוש</li>';
+  list.sort((a, b) => !!a.other - !!b.other);
+  $('tPick').innerHTML = list.map(({g, x, other}) => `<li class="prow"><span><b>${esc(x.n)}</b><small>${esc(SI.get(g.id)?.label || '')}${other ? ' · יושב ב' + esc(other.name) : ''}</small></span><span class="num">${seatCount(x)}</span><button type="button" class="btn ghost sm" data-seat="${esc(x.id)}">${other ? 'העברה לכאן' : '+ הושבה'}</button></li>`).join('') || '<li class="empty">אין מוזמנים שמתאימים לחיפוש</li>';
 }
 $('tQ').addEventListener('input', renderTableDlg);
 $('tCap').addEventListener('input', renderTableDlg);
@@ -726,7 +728,7 @@ $('tDlg').addEventListener('click', ev => {
 async function saveSeating() { seatCache = null; renderAll(); await save('meta/seating', {tables: S.seating.tables}); }
 $('tForm').addEventListener('submit', async ev => {
   ev.preventDefault();
-  const t = {id: editT.id, name: $('tName').value.trim() || editT.name, cap: num($('tCap').value) || 0, gs: editT.gs};
+  const t = {id: editT.id, name: $('tName').value.trim() || editT.name, cap: num($('tCap').value) || 0, gs: editT.gs, ...(editT.tag ? {tag: editT.tag} : {})};
   // a guest sits at one table only
   for (const o of S.seating.tables) if (o.id !== t.id) o.gs = (o.gs || []).filter(id => !t.gs.includes(id));
   const i = S.seating.tables.findIndex(x => x.id === t.id); i >= 0 ? S.seating.tables[i] = t : S.seating.tables.push(t);
@@ -735,6 +737,55 @@ $('tForm').addEventListener('submit', async ev => {
 $('tDel').addEventListener('click', () => { const id = editT.id; $('tDlg').close(); delTable(id); });
 $('tList').addEventListener('click', ev => { const b = ev.target.closest('[data-table]'); if (b) openTable(b.dataset.table); });
 $('tAdd').addEventListener('click', () => openTable(null));
+/* ---------- automatic seating ---------- */
+function autoSeat({who, mode, cap, knight}) {
+  const SI = sideInfo(), keep = mode === 'fill';
+  const tables = keep ? (S.seating.tables || []).map(t => ({...t, gs: [...(t.gs || [])]})) : [];
+  const taken = new Set(tables.flatMap(t => t.gs));
+  const cnt = x => who === 'yes' ? (x.e > 0 ? x.e : 0) : seatCount(x);
+  const used = t => t.gs.reduce((s, id) => { const r = guestById(id); return s + (r ? seatCount(r.x) : 0); }, 0);
+  const sideOfT = new Map(); for (const t of tables) { const r = t.gs.map(guestById).find(Boolean); if (r) sideOfT.set(t.id, SI.get(r.g.id)?.side); }
+  let tn = tables.reduce((m, t) => Math.max(m, +(String(t.name).match(/\d+/) || [0])[0]), 0);
+  const fresh = (c, side, tag) => { const t = {id: uidGen('t') + tables.length, name: "שולחן " + (++tn), cap: c, gs: [], tag}; tables.push(t); sideOfT.set(t.id, side); return t; };
+  const free = t => (t.cap || 0) - used(t);
+  // categories, groom side first, biggest parties first inside each
+  const cats = S.groups.map(g => ({g, side: SI.get(g.id)?.side || 'groom', label: SI.get(g.id)?.label || g.name,
+    ps: g.guests.filter(x => !taken.has(x.id) && cnt(x) > 0).map(x => ({x, c: cnt(x)})).sort((a, b) => b.c - a.c)}))
+    .filter(c => c.ps.length).sort((a, b) => (a.side === 'bride') - (b.side === 'bride') || (a.g.order || 0) - (b.g.order || 0));
+  let seated = 0, people = 0;
+  const bestFit = (c, side) => tables.filter(t => sideOfT.get(t.id) === side && free(t) >= c).sort((a, b) => free(a) - free(b))[0];
+  for (const cat of cats) {
+    const tot = cat.ps.reduce((s, p) => s + p.c, 0); people += tot;
+    const tcap = knight && /חבר/.test(cat.label) && tot > cap ? Math.min(24, tot) : cap;
+    // whole category fits one table: keep it together
+    if (tot <= tcap) { const t = bestFit(tot, cat.side) || fresh(tcap, cat.side, cat.label); cat.ps.forEach(p => t.gs.push(p.x.id)); seated += tot; continue; }
+    // split: fill new tables for this category, then place leftovers where they fit
+    const mine = [];
+    for (const p of cat.ps) {
+      let t = mine.filter(m => free(m) >= p.c).sort((a, b) => free(a) - free(b))[0];
+      if (!t) { const rest = cat.ps.filter(q => !taken.has(q.x.id)).reduce((s, q) => s + q.c, 0);
+        t = rest < tcap * .5 ? bestFit(p.c, cat.side) : null;
+        if (!t) { t = fresh(Math.max(tcap, p.c), cat.side, cat.label); mine.push(t); } }
+      t.gs.push(p.x.id); taken.add(p.x.id); seated += p.c;
+    }
+  }
+  return {tables, seated, people, added: tables.length - (keep ? (S.seating.tables || []).length : 0)};
+}
+const aOpt = () => ({who: pill('aWho') || 'all', mode: pill('aMode') || 'fill', cap: Math.max(2, num($('aCap').value) || 12), knight: $('aKnight').checked});
+function aPreview() {
+  const r = autoSeat(aOpt());
+  $('aCalc').textContent = r.people ? `יושבו ${r.people} אנשים · ${aOpt().mode === 'all' ? r.tables.length + ' שולחנות בסך הכל' : r.added > 0 ? 'ייפתחו ' + r.added + ' שולחנות חדשים' : 'בלי שולחנות חדשים'}` : 'אין מוזמנים שצריך להושיב';
+}
+['aWho', 'aMode'].forEach(id => $(id).addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; $(id).querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === b)); aPreview(); }));
+$('aCap').addEventListener('input', aPreview); $('aKnight').addEventListener('change', aPreview);
+$('tAuto').addEventListener('click', () => { if (ro) return; const mode = (S.seating.tables || []).some(t => (t.gs || []).length) ? 'fill' : 'all'; $('aMode').querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x.dataset.v === mode)); aPreview(); $('aDlg').showModal(); });
+$('aForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); const r = autoSeat(aOpt()); $('aDlg').close();
+  if (!r.people) { note('אין מוזמנים שצריך להושיב'); return; }
+  const before = JSON.parse(JSON.stringify(S.seating.tables || []));
+  S.seating.tables = r.tables; await saveSeating();
+  undoToast(`הושבו ${r.people} אנשים ב-${r.tables.length} שולחנות ✓`, async () => { S.seating.tables = before; await saveSeating(); });
+});
 $('tBulk').addEventListener('click', () => { if (!ro) $('bDlg').showModal(); });
 $('bForm').addEventListener('submit', async ev => {
   ev.preventDefault();

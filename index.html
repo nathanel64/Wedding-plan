@@ -261,7 +261,7 @@
     <section id="seating" role="tabpanel" aria-labelledby="t-seating" hidden>
       <div class="head">
         <h1 class="title">סידורי הושבה</h1>
-        <div class="headbtns"><button class="btn ghost addbtn" id="tBulk">+ כמה שולחנות</button><button class="btn pri" id="tAdd"><svg><use href="#i-plus"/></svg>שולחן</button></div>
+        <div class="headbtns"><button class="btn ghost addbtn" id="tAuto">✨ הושבה אוטומטית</button><button class="btn ghost addbtn" id="tBulk">+ כמה שולחנות</button><button class="btn pri" id="tAdd"><svg><use href="#i-plus"/></svg>שולחן</button></div>
       </div>
       <div class="kpis" id="seatFigs"></div>
       <p class="muted sm">לחצו על שולחן כדי להושיב בו מוזמנים. מוזמן שאישר הגעה נספר לפי מספר המאשרים, ומי שלא ענה נספר לפי כמות המוזמנים. מי שאמר שלא מגיע לא נספר.</p>
@@ -561,6 +561,19 @@
       <label>מקומות בכל שולחן<input type="number" id="bCap" min="1" step="1" value="12" inputmode="numeric"></label>
     </div>
     <div class="acts"><span></span><button type="submit" class="btn pri">הוספה</button></div>
+  </form>
+</dialog>
+
+<dialog id="aDlg" aria-labelledby="aDlgT">
+  <form id="aForm">
+    <div class="dhead"><h2 id="aDlgT">הושבה אוטומטית</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <p class="muted sm">אני מושיב לפי הקטגוריות: כל קטגוריה ביחד ככל האפשר, וצד החתן וצד הכלה בשולחנות נפרדים. משפחה לא מתפצלת בין שולחנות. אחרי זה אפשר לערוך כל שולחן, להעביר אנשים ולשנות שמות.</p>
+    <fieldset class="bare"><legend>את מי להושיב</legend><div class="seg" role="radiogroup" id="aWho"><button type="button" role="radio" data-v="all" aria-checked="true">כל מי שלא סירב</button><button type="button" role="radio" data-v="yes" aria-checked="false">רק מי שאישר</button></div></fieldset>
+    <fieldset class="bare"><legend>מה לעשות עם ההושבה הקיימת</legend><div class="seg" role="radiogroup" id="aMode"><button type="button" role="radio" data-v="fill" aria-checked="true">להשלים רק מי שבלי שולחן</button><button type="button" role="radio" data-v="all" aria-checked="false">לסדר הכל מחדש</button></div></fieldset>
+    <label>מקומות בכל שולחן חדש<input type="number" id="aCap" min="2" max="40" step="1" value="12" inputmode="numeric"></label>
+    <label class="chk"><input type="checkbox" id="aKnight"> שולחן אבירים: עד 24 מקומות לקטגוריות גדולות של חברים</label>
+    <p class="calc" id="aCalc" aria-live="polite"></p>
+    <div class="acts"><span></span><button type="submit" class="btn pri">✨ סדרו לי</button></div>
   </form>
 </dialog>
 
