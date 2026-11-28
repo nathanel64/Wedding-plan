@@ -10,7 +10,11 @@ const num = v => { if (v === '' || v == null) return null; const x = Number(v); 
 const blankS = () => ({settings: {avgGift: 450, portions: 0}, expenses: [], groups: [], seating: {tables: []}, timeline: {items: []}, tasks: [], invite: {}, gifts: {items: []}});
 let S = blankS();
 let sb = null, uid = null, toastT = 0, ro = false;
-const note = (t, ms = 2600) => { $('note').textContent = t || ''; clearTimeout(toastT); if (t && ms) toastT = setTimeout(() => $('note').textContent = '', ms); };
+const note = (t, ms = 2600) => {
+  const n = $('note'); n.textContent = t || ''; n.classList.toggle('ok', /✓/.test(t || ''));
+  n.classList.remove('pop'); void n.offsetWidth; if (t) n.classList.add('pop');
+  clearTimeout(toastT); if (t && ms) toastT = setTimeout(() => n.textContent = '', ms);
+};
 
 /* ---------- calculations (same logic as the Excel) ---------- */
 const total = e => (e.price != null && e.qty != null) ? e.price * e.qty : null;
@@ -173,7 +177,7 @@ function guestRow(g, x) {
     </button></li>`;
 }
 function renderGuests() {
-  renderEvFilter();
+  renderEvFilter(); if (typeof syncMoreFilters === 'function') syncMoreFilters();
   const q = $('gQ').value.trim().toLowerCase(), f = pill('gF'), cur = pill('gSide'), evf = pill('gEv'), SI = sideInfo();
   $('gSide').innerHTML = [['', 'שני הצדדים'], ['groom', 'צד החתן'], ['bride', 'צד הכלה']].map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${v === cur}">${esc(v ? sideShort(v) === 'החתן' || sideShort(v) === 'הכלה' ? l : l + ' · ' + sideShort(v) : l)}</button>`).join('');
   let n = 0, ppl = 0; const filtering = q || f || evf;
@@ -211,7 +215,7 @@ function renderAll() {
   cancelAnimationFrame(rq);
   rq = requestAnimationFrame(() => {
     seatCache = null;
-    for (const f of [renderHeader, renderSummary, renderSoon, renderExpenses, renderGuests, renderSeating, renderMore, renderDay, renderTasks, renderVendors, renderInvite, renderSend, renderEnv, renderFinal]) {
+    for (const f of [renderHeader, renderTop3, renderSummary, renderSoon, renderExpenses, renderGuests, renderSeating, renderMore, renderDay, renderTasks, renderVendors, renderInvite, renderSend, renderEnv, renderFinal]) {
       try { f(); } catch (e) { console.error(e); }
     }
     persistCache();
@@ -406,12 +410,7 @@ $('eForm').addEventListener('submit', async ev => {
   const i = S.expenses.findIndex(x => x.id === e.id); i >= 0 ? S.expenses[i] = e : S.expenses.push(e); renderAll();
   const {id, ...data} = e; await save('expenses/' + id, {...data, id});
 });
-$('eDel').addEventListener('click', async () => {
-  const b = $('eDel');
-  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחצו שוב'; return; }
-  const id = editE.id; $('eDlg').close(); S.expenses = S.expenses.filter(x => x.id !== id); renderAll();
-  if (await remove('expenses/' + id)) note('ההוצאה נמחקה');
-});
+$('eDel').addEventListener('click', () => { const id = editE.id; $('eDlg').close(); delExpense(id); });
 
 /* ---------- guest dialog ---------- */
 let editG = null, gSideSel = 'groom';
@@ -472,13 +471,7 @@ $('gForm').addEventListener('submit', async ev => {
   const docTo = grpDoc(to), docFrom = from && from !== to ? grpDoc(from) : null; renderAll();
   if (await save('guestgroups/' + to.id, docTo) && docFrom) await save('guestgroups/' + from.id, docFrom);
 });
-$('gDel').addEventListener('click', async () => {
-  const b = $('gDel');
-  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחצו שוב'; return; }
-  const g = S.groups.find(y => y.id === editG.gid); $('gDlg').close(); g.guests = g.guests.filter(y => y.id !== editG.id);
-  const d = grpDoc(g); renderAll();
-  if (await save('guestgroups/' + g.id, d)) note('המוזמן נמחק');
-});
+$('gDel').addEventListener('click', () => { const {gid, id} = editG; $('gDlg').close(); delGuest(gid, id); });
 
 /* ---------- category dialog ---------- */
 let editC = null, cSideSel = 'groom';
@@ -734,10 +727,7 @@ $('tForm').addEventListener('submit', async ev => {
   const i = S.seating.tables.findIndex(x => x.id === t.id); i >= 0 ? S.seating.tables[i] = t : S.seating.tables.push(t);
   $('tDlg').close(); await saveSeating();
 });
-$('tDel').addEventListener('click', async () => {
-  const b = $('tDel'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? המוזמנים יחזרו לרשימת בלי שולחן'; return; }
-  S.seating.tables = S.seating.tables.filter(x => x.id !== editT.id); $('tDlg').close(); await saveSeating();
-});
+$('tDel').addEventListener('click', () => { const id = editT.id; $('tDlg').close(); delTable(id); });
 $('tList').addEventListener('click', ev => { const b = ev.target.closest('[data-table]'); if (b) openTable(b.dataset.table); });
 $('tAdd').addEventListener('click', () => openTable(null));
 $('tBulk').addEventListener('click', () => { if (!ro) $('bDlg').showModal(); });
@@ -788,10 +778,7 @@ $('kForm').addEventListener('submit', async ev => {
   const i = S.tasks.findIndex(x => x.id === t.id); i >= 0 ? S.tasks[i] = t : S.tasks.push(t);
   $('kDlg').close(); renderAll(); const {id, ...d} = t; await save('tasks/' + id, d);
 });
-$('kDel').addEventListener('click', async () => {
-  const b = $('kDel'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחצו שוב'; return; }
-  const id = editK.id; $('kDlg').close(); S.tasks = S.tasks.filter(x => x.id !== id); renderAll(); await remove('tasks/' + id);
-});
+$('kDel').addEventListener('click', () => { const id = editK.id; $('kDlg').close(); delTask(id); });
 $('kQuick').addEventListener('submit', async ev => {
   ev.preventDefault(); if (ro) return;
   const title = $('kqT').value.trim(); if (!title) return;
@@ -859,10 +846,7 @@ $('lForm').addEventListener('submit', async ev => {
   const i = S.timeline.items.findIndex(x => x.id === it.id); i >= 0 ? S.timeline.items[i] = it : S.timeline.items.push(it);
   $('lDlg').close(); await saveTl();
 });
-$('lDel').addEventListener('click', async () => {
-  const b = $('lDel'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'בטוח? לחצו שוב'; return; }
-  S.timeline.items = S.timeline.items.filter(x => x.id !== editL.id); $('lDlg').close(); await saveTl();
-});
+$('lDel').addEventListener('click', () => { const id = editL.id; $('lDlg').close(); delTl(id); });
 $('tlAdd').addEventListener('click', () => openTl(null));
 $('tlList').addEventListener('click', async ev => {
   const b = ev.target.closest('[data-tl]'); if (b) { openTl(b.dataset.tl); return; }
@@ -894,6 +878,7 @@ function renderMore() {
     ['tasks', 'i-check', 'משימות', openT ? `${openT} פתוחות${late ? ` · ${late} באיחור` : ''}` : 'צ׳קליסט לקראת החתונה'],
     ['vendors', 'i-phone', 'ספקים וטלפונים', `${S.expenses.filter(e => e.cp).length} ספקים עם טלפון`],
     ['export', 'i-down', 'ייצוא לאקסל', 'כל הנתונים בקובץ אחד'],
+    ['appear', 'i-sun', 'מראה וגודל טקסט', {auto: 'אוטומטי לפי הטלפון', light: 'בהיר', dark: 'כהה'}[theme] + ` · טקסט ${Math.round(fs / 17 * 100)}%`],
     ...(ro ? [] : [['share', 'i-share', 'שיתוף לצפייה', S.settings.share ? 'השיתוף פעיל' : 'קישור להורים, בלי עריכה'], ['profile', 'i-gear', 'פרטי החתונה', 'שמות, תאריך, מקום, נוסח הזמנה וייבוא'], ['logout', 'i-out', 'יציאה', '']])];
   $('moreTiles').innerHTML = tiles.map(([k, ic, t, sub]) => `<button type="button" class="tile" data-tile="${k}"><svg><use href="#${ic}"/></svg><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`).join('');
 }
@@ -902,6 +887,7 @@ $('moreTiles').addEventListener('click', ev => {
   const k = b.dataset.tile;
   if (['day', 'tasks', 'vendors', 'invite', 'send', 'env', 'final'].includes(k)) goFrom(k);
   else if (k === 'export') exportXlsx();
+  else if (k === 'appear') openAppear();
   else if (k === 'share') openShare();
   else if (k === 'profile') openProfile(false);
   else if (k === 'logout' && sb) sb.auth.signOut();
@@ -1459,6 +1445,197 @@ function renderFinal() {
   $('finOpen').innerHTML = open.map(e => `<li class="prow"><span><b>${esc(e.desc || e.cat)}</b><small>${esc(e.cat)}${e.status !== 'נסגר' ? ' · טרם נסגר' : ''}</small></span><span class="num">${esc(money(total(e) - paidOf(e)))}</span>${ro ? '' : `<button type="button" class="btn ghost sm" data-openexp="${esc(e.id)}">פתיחה</button>`}</li>`).join('') || '<li class="empty">הכל שולם ✓</li>';
 }
 $('finExport').addEventListener('click', () => exportXlsx());
+
+/* ---------- undo after delete ---------- */
+let undoT = 0, undoFn = null;
+function undoToast(text, fn) {
+  undoFn = fn; $('undoTxt').textContent = text; $('undoBar').hidden = false;
+  $('undoBar').classList.remove('in'); void $('undoBar').offsetWidth; $('undoBar').classList.add('in');
+  clearTimeout(undoT); undoT = setTimeout(() => { $('undoBar').hidden = true; undoFn = null; }, 6500);
+}
+$('undoBtn').addEventListener('click', async () => { const f = undoFn; undoFn = null; $('undoBar').hidden = true; clearTimeout(undoT); if (f) { await f(); note('שוחזר ✓'); } });
+async function delExpense(id) {
+  const i = S.expenses.findIndex(x => x.id === id); if (i < 0 || ro) return;
+  const e = S.expenses[i]; S.expenses.splice(i, 1); renderAll(); remove('expenses/' + id);
+  undoToast(`נמחקה ההוצאה "${e.desc || e.cat}"`, async () => { S.expenses.splice(i, 0, e); renderAll(); const {id: k, ...d} = e; await save('expenses/' + k, {...d, id: k}); });
+}
+async function delGuest(gid, hid) {
+  const g = S.groups.find(y => y.id === gid); if (!g || ro) return;
+  const i = g.guests.findIndex(y => y.id === hid); if (i < 0) return;
+  const x = g.guests[i]; g.guests = g.guests.filter(y => y.id !== hid); renderAll(); save('guestgroups/' + g.id, grpDoc(g));
+  undoToast(`נמחק/ה ${x.n}`, async () => { g.guests.splice(i, 0, x); renderAll(); await save('guestgroups/' + g.id, grpDoc(g)); });
+}
+async function delTask(id) {
+  const i = S.tasks.findIndex(x => x.id === id); if (i < 0 || ro) return;
+  const t = S.tasks[i]; S.tasks.splice(i, 1); renderAll(); remove('tasks/' + id);
+  undoToast(`נמחקה המשימה "${t.t}"`, async () => { S.tasks.splice(i, 0, t); renderAll(); const {id: k, ...d} = t; await save('tasks/' + k, d); });
+}
+async function delTl(id) {
+  const i = S.timeline.items.findIndex(x => x.id === id); if (i < 0 || ro) return;
+  const it = S.timeline.items[i]; S.timeline.items.splice(i, 1); await saveTl();
+  undoToast(`נמחק "${it.t}" מהלו״ז`, async () => { S.timeline.items.splice(i, 0, it); await saveTl(); });
+}
+async function delTable(id) {
+  const i = S.seating.tables.findIndex(x => x.id === id); if (i < 0 || ro) return;
+  const t = S.seating.tables[i]; S.seating.tables.splice(i, 1); await saveSeating();
+  undoToast(`נמחק ${t.name}`, async () => { S.seating.tables.splice(i, 0, t); await saveSeating(); });
+}
+async function markExpensePaid(id) {
+  const e = S.expenses.find(x => x.id === id), t = e && total(e); if (!e || ro) return;
+  if (t == null) { note('להוצאה הזו אין מחיר, אז אי אפשר לסמן אותה כשולמה'); return; }
+  const before = JSON.parse(JSON.stringify(e));
+  e.status = 'נסגר';
+  if (e.pays?.length) { e.pays.forEach(p => { if (!p.done) { p.done = true; p.pd = todayStr(); } }); const s = e.pays.reduce((a, p) => a + (p.a || 0), 0); if (s < t) e.pays.push({id: uidGen('p'), a: t - s, d: todayStr(), done: true, day: false, n: 'השלמה'}); }
+  e.paid = t; renderAll(); { const {id: k, ...d} = e; save('expenses/' + k, {...d, id: k}); }
+  undoToast(`"${e.desc || e.cat}" סומנה כשולמה`, async () => { const i = S.expenses.findIndex(x => x.id === id); S.expenses[i] = before; renderAll(); const {id: k, ...d} = before; await save('expenses/' + k, {...d, id: k}); });
+}
+
+/* ---------- swipe on list items (left = delete, right = second action) ---------- */
+let swipedAt = 0;
+function swipeable(container, itemSel, getActions) {
+  let st = null;
+  container.addEventListener('pointerdown', ev => {
+    if (ro || ev.pointerType === 'mouse') return;
+    const it = ev.target.closest(itemSel); if (!it || !container.contains(it)) return;
+    st = {it, li: it.parentElement, x: ev.clientX, y: ev.clientY, dx: 0, on: false, acts: getActions(it)};
+  });
+  container.addEventListener('pointermove', ev => {
+    if (!st) return;
+    const dx = ev.clientX - st.x, dy = ev.clientY - st.y;
+    if (!st.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st = null; return; } if (Math.abs(dx) < 12) return; st.on = true; st.li.classList.add('swiping'); }
+    const allowed = dx < 0 ? st.acts.left : st.acts.right; if (!allowed) { st.it.style.transform = ''; return; }
+    st.dx = Math.max(-160, Math.min(160, dx)); st.it.style.transform = `translateX(${st.dx}px)`;
+    st.li.dataset.sw = dx < 0 ? 'left' : 'right'; st.li.dataset.swl = (dx < 0 ? st.acts.left : st.acts.right).label;
+    st.li.classList.toggle('armed', Math.abs(st.dx) > 90);
+  });
+  const end = () => {
+    if (!st) return; const s = st; st = null;
+    if (s.on) swipedAt = Date.now();
+    s.it.style.transition = 'transform .2s'; s.it.style.transform = '';
+    setTimeout(() => { s.it.style.transition = ''; s.li.classList.remove('swiping', 'armed'); delete s.li.dataset.sw; }, 220);
+    if (Math.abs(s.dx) > 90) { const a = s.dx < 0 ? s.acts.left : s.acts.right; if (a) setTimeout(a.run, 120); }
+  };
+  container.addEventListener('pointerup', end); container.addEventListener('pointercancel', end);
+  container.addEventListener('click', ev => { if (Date.now() - swipedAt < 400) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+}
+swipeable($('gList'), '.item[data-h]', it => ({left: {label: 'מחיקה', run: () => delGuest(it.dataset.gid, it.dataset.h)}}));
+swipeable($('eList'), '.item[data-e]', it => ({left: {label: 'מחיקה', run: () => delExpense(it.dataset.e)}, right: {label: 'סימון כשולם', run: () => markExpensePaid(it.dataset.e)}}));
+swipeable($('kList'), '.ktxt[data-kopen]', it => ({left: {label: 'מחיקה', run: () => delTask(it.dataset.kopen)}, right: {label: 'בוצע', run: () => toggleTask(it.dataset.kopen)}}));
+
+/* ---------- list filters: 4 main ones, the rest behind "עוד סינונים" ---------- */
+function syncMoreFilters() {
+  const panel = $('gF'), open = panel.classList.contains('showall') || !!panel.querySelector('.xf[aria-checked=true]');
+  panel.classList.toggle('expanded', open);
+  const act = panel.querySelector('.xf[aria-checked=true]');
+  $('gMoreF').textContent = open ? 'פחות סינונים ▴' : 'עוד סינונים ▾'; $('gMoreF').setAttribute('aria-expanded', open);
+  if (act && !panel.classList.contains('showall')) panel.classList.add('showall');
+}
+$('gMoreF').addEventListener('click', ev => { ev.stopPropagation(); const p = $('gF'); if (p.classList.contains('expanded') && !p.querySelector('.xf[aria-checked=true]')) p.classList.remove('showall'); else p.classList.add('showall'); syncMoreFilters(); });
+
+/* ---------- cards / rows view ---------- */
+let listView = 'cards'; try { listView = localStorage.getItem('wp-view') || 'cards'; } catch (e) {}
+function applyView() {
+  document.body.classList.toggle('rows', listView === 'rows');
+  document.querySelectorAll('.viewtgl [role=radio]').forEach(b => b.setAttribute('aria-checked', b.dataset.view === listView));
+}
+document.querySelectorAll('.viewtgl').forEach(t => t.addEventListener('click', ev => { const b = ev.target.closest('[data-view]'); if (!b) return; listView = b.dataset.view; try { localStorage.setItem('wp-view', listView); } catch (e) {} applyView(); }));
+applyView();
+
+/* ---------- home: top numbers, readiness, welcome, folding sections ---------- */
+function countUp(el, to, fmt) {
+  const from = +(el.dataset.v || 0); el.dataset.v = to;
+  if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), dur = 700;
+  const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function readiness() {
+  const parts = [];
+  const priced = S.expenses.filter(e => total(e) != null || e.status === 'נסגר');
+  if (priced.length) parts.push({l: 'ספקים שנסגרו', a: priced.filter(e => e.status === 'נסגר').length, b: priced.length, go: 'expenses|open'});
+  let ph = 0, sent = 0, inv = 0, ans = 0, coming = 0, seated = 0;
+  const so = seatOf();
+  for (const g of S.groups) for (const x of g.guests) { inv++; if (x.ph) ph++; if (x.s || x.e != null) sent++; if (x.e != null) ans++; const c = seatCount(x); if (x.e > 0) { coming += c; if (so.has(x.id)) seated += c; } }
+  if (inv) parts.push({l: 'הזמנות שנשלחו', a: sent, b: inv, go: 'guests|unsent'});
+  if (sent) parts.push({l: 'אורחים שענו', a: ans, b: sent, go: 'guests|nores'});
+  if (S.tasks.length) parts.push({l: 'משימות שבוצעו', a: S.tasks.filter(t => t.done).length, b: S.tasks.length, go: 'tasks|'});
+  if (coming) parts.push({l: 'מגיעים שהושבו', a: seated, b: coming, go: 'seating|'});
+  const pct = parts.length ? Math.round(parts.reduce((s, p) => s + p.a / p.b, 0) / parts.length * 100) : 0;
+  return {pct, parts};
+}
+function renderTop3() {
+  const empty = !S.expenses.length && !S.groups.some(g => g.guests.length);
+  $('welcome').hidden = !empty || ro; $('top3').hidden = empty && !ro;
+  const T = totals(); let inv = 0, yes = 0;
+  for (const g of S.groups) for (const x of g.guests) { inv += x.q || 0; if (x.e > 0) yes += x.e; }
+  const days = S.settings.date ? Math.ceil((new Date(S.settings.date + 'T00:00:00') - new Date()) / 864e5) : null;
+  if (!$('t3').dataset.built) {
+    $('t3').innerHTML = `<button type="button" class="t3i" data-go="expenses|due"><span>נשאר לשלם</span><b id="t3a">₪0</b><small id="t3as"></small></button>
+      <button type="button" class="t3i" data-go="guests|yes"><span>אישרו הגעה</span><b id="t3b">0</b><small id="t3bs"></small></button>
+      <button type="button" class="t3i" data-go="day|"><span>ימים לחתונה</span><b id="t3c">—</b><small id="t3cs"></small></button>`;
+    $('t3').dataset.built = '1';
+  }
+  const whole = v => '₪' + Math.round(v).toLocaleString('he-IL'), int = v => Math.round(v).toLocaleString('he-IL');
+  countUp($('t3a'), T.due, whole); $('t3as').textContent = T.open ? `ועוד ${money(T.open)} שלא נסגרו` : 'לספקים שנסגרו';
+  countUp($('t3b'), yes, int); $('t3bs').textContent = `מתוך ${inv} מוזמנים`;
+  if (days == null) { $('t3c').textContent = '—'; $('t3cs').textContent = 'הגדירו תאריך'; } else { countUp($('t3c'), Math.max(0, days), int); $('t3cs').textContent = days > 0 ? fmtD(S.settings.date) : days === 0 ? 'היום! מזל טוב' : 'מזל טוב!'; }
+  const R = readiness();
+  $('ready').hidden = !R.parts.length;
+  $('readyLabel').textContent = `מוכנים ב-${R.pct}%`; $('readyBar').style.width = R.pct + '%';
+  $('readyList').innerHTML = R.parts.map(p => `<li><button type="button" class="rrow" data-go="${esc(p.go)}"><span>${esc(p.l)}</span><span class="num">${p.a} מתוך ${p.b}</span><span class="rbar sm"><i style="width:${(p.a / p.b * 100).toFixed(0)}%"></i></span></button></li>`).join('');
+}
+$('wImport').addEventListener('click', () => openProfile(false));
+$('wExp').addEventListener('click', () => openE(null));
+$('wGuest').addEventListener('click', () => openG(null, null));
+document.querySelectorAll('details.fold').forEach(d => {
+  try { d.open = localStorage.getItem('wp-fold-' + d.dataset.fold) === '1'; } catch (e) {}
+  d.addEventListener('toggle', () => { try { localStorage.setItem('wp-fold-' + d.dataset.fold, d.open ? '1' : '0'); } catch (e) {} if (d.open && d.dataset.fold === 'cats') renderCatChart(); });
+});
+
+/* ---------- appearance: theme + text size ---------- */
+let theme = 'auto'; try { theme = localStorage.getItem('wp-theme') || 'auto'; } catch (e) {}
+function applyTheme() {
+  if (theme === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+  $('apTheme').querySelectorAll('[role=radio]').forEach(b => b.setAttribute('aria-checked', b.dataset.v === theme));
+  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', dark ? '#141016' : '#fbf7f5'));
+}
+$('apTheme').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; theme = b.dataset.v; try { localStorage.setItem('wp-theme', theme); } catch (e) {} applyTheme(); renderMore(); });
+applyTheme();
+function openAppear() { $('fsVal').textContent = Math.round(fs / 17 * 100) + '%'; $('apDlg').showModal(); }
+['fsUp', 'fsDown'].forEach(id => $(id).addEventListener('click', () => setTimeout(() => { $('fsVal').textContent = Math.round(fs / 17 * 100) + '%'; }, 0)));
+
+/* ---------- global search ---------- */
+function openSearch() { $('qIn').value = ''; renderSearch(); $('qDlg').showModal(); setTimeout(() => $('qIn').focus(), 30); }
+function renderSearch() {
+  const q = $('qIn').value.trim().toLowerCase(), SI = sideInfo();
+  if (!q) { $('qRes').innerHTML = '<p class="muted sm">מחפשים בבת אחת במוזמנים, בהוצאות ובספקים, במשימות, בלו״ז ובשולחנות.</p>'; return; }
+  const has = (...v) => v.filter(Boolean).join(' ').toLowerCase().includes(q), sec = [];
+  const views = Object.entries(VIEW_NAMES).filter(([, n]) => n.includes(q)).map(([v, n]) => `<li><button type="button" class="prow pick" data-qgo="${v}"><span><b>${esc(n)}</b><small>מעבר למסך</small></span></button></li>`);
+  if (views.length) sec.push(['מסכים', views]);
+  const gs = []; for (const g of S.groups) for (const x of g.guests) if (has(x.n, x.ph, SI.get(g.id)?.label)) { gs.push(`<li><button type="button" class="prow pick" data-qg="${esc(g.id)}|${esc(x.id)}"><span><b>${esc(x.n)}</b><small>${esc(sideShort(SI.get(g.id).side))} · ${esc(SI.get(g.id).label)}${x.ph ? ' · ' + esc(x.ph) : ''}</small></span>${x.e != null ? `<span class="chip ${x.e > 0 ? 'c-done' : 'c-due'}">${x.e > 0 ? 'אישרו ' + esc(x.e) : 'לא מגיעים'}</span>` : ''}</button></li>`); if (gs.length >= 8) break; }
+  if (gs.length) sec.push(['מוזמנים', gs]);
+  const es = S.expenses.filter(e => has(e.desc, e.cat, e.cn, e.cp, e.notes)).slice(0, 8).map(e => `<li><button type="button" class="prow pick" data-qe="${esc(e.id)}"><span><b>${esc(e.desc || e.cat)}</b><small>${esc(e.cat)}${e.cn ? ' · ' + esc(e.cn) : ''}</small></span><span class="num">${total(e) != null ? esc(money(total(e))) : ''}</span></button></li>`);
+  if (es.length) sec.push(['הוצאות וספקים', es]);
+  const ks = S.tasks.filter(t => has(t.t, t.n)).slice(0, 6).map(t => `<li><button type="button" class="prow pick" data-qk="${esc(t.id)}"><span><b>${esc(t.t)}</b><small>${t.done ? 'בוצע' : t.d ? esc(fmtD(t.d)) : 'משימה'}</small></span></button></li>`);
+  if (ks.length) sec.push(['משימות', ks]);
+  const ls = (S.timeline.items || []).filter(i => has(i.t, i.n, i.tm)).slice(0, 6).map(i => `<li><button type="button" class="prow pick" data-ql="${esc(i.id)}"><span><b>${esc(i.tm)} · ${esc(i.t)}</b><small>לו״ז יום החתונה</small></span></button></li>`);
+  if (ls.length) sec.push(['לו״ז', ls]);
+  const ts = (S.seating.tables || []).filter(t => has(t.name)).slice(0, 6).map(t => `<li><button type="button" class="prow pick" data-qt="${esc(t.id)}"><span><b>${esc(t.name)}</b><small>${tablePeople(t)} מתוך ${t.cap || 0} מקומות</small></span></button></li>`);
+  if (ts.length) sec.push(['שולחנות', ts]);
+  $('qRes').innerHTML = sec.map(([h, l]) => `<h3>${h}</h3><ul class="plist">${l.join('')}</ul>`).join('') || '<p class="empty">לא נמצא כלום</p>';
+}
+$('qIn').addEventListener('input', renderSearch);
+$('qRes').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return; $('qDlg').close();
+  if (b.dataset.qgo) goFrom(b.dataset.qgo);
+  else if (b.dataset.qg) { const [g, h] = b.dataset.qg.split('|'); openG(g, h); }
+  else if (b.dataset.qe) openE(b.dataset.qe);
+  else if (b.dataset.qk) openTask(b.dataset.qk);
+  else if (b.dataset.ql) openTl(b.dataset.ql);
+  else if (b.dataset.qt) openTable(b.dataset.qt);
+});
+$('qOpen').addEventListener('click', openSearch);
 
 /* ---------- start ---------- */
 const screen = n => { for (const x of ['login', 'setup', 'onboard', 'app', 'reset', 'rsvp']) $(x).hidden = x !== n; };
