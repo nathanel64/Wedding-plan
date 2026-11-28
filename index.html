@@ -264,6 +264,17 @@
         <div class="headbtns"><button class="btn ghost addbtn" id="tAuto">✨ הושבה אוטומטית</button><button class="btn ghost addbtn" id="tBulk">+ כמה שולחנות</button><button class="btn pri" id="tAdd"><svg><use href="#i-plus"/></svg>שולחן</button></div>
       </div>
       <div class="kpis" id="seatFigs"></div>
+      <div class="seg seatview" role="radiogroup" aria-label="תצוגה" id="seatView"><button type="button" role="radio" data-v="cards" aria-checked="true">שולחנות</button><button type="button" role="radio" data-v="map" aria-checked="false">מפת אולם</button></div>
+      <div id="mapWrap" hidden>
+        <div class="maptools">
+          <div class="zoom"><button type="button" class="icon sm" id="mapZout" aria-label="הקטנה">−</button><span id="mapZoomV" class="num"></span><button type="button" class="icon sm" id="mapZin" aria-label="הגדלה">+</button></div>
+          <button type="button" class="btn ghost sm" id="mapRe">סידור מחדש</button>
+          <button type="button" class="btn ghost sm" id="mapPng">תמונה</button>
+          <button type="button" class="btn ghost sm" id="mapPdf">הדפסה / PDF</button>
+        </div>
+        <p class="muted sm">גוררים שולחן כדי להזיז אותו. לחיצה על שולחן פותחת אותו לעריכה, ולחיצה על במה, רחבה או בר משנה את השם. המספר בעיגול הוא מספר השולחן, ומתחתיו כמה יושבים מתוך כמה מקומות.</p>
+        <div class="mapbox" id="mapBox"></div>
+      </div>
       <p class="muted sm">לחצו על שולחן כדי להושיב בו מוזמנים. מוזמן שאישר הגעה נספר לפי מספר המאשרים, ומי שלא ענה נספר לפי כמות המוזמנים. מי שאמר שלא מגיע לא נספר.</p>
       <div class="tables" id="tList"></div>
     </section>

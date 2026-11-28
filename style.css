@@ -508,3 +508,15 @@ label.chk input{width:22px;height:22px;accent-color:var(--rose)}
 .tgl input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:inset-inline-start .2s}
 .tgl input:checked{background:var(--rose)}
 .tgl input:checked::after{inset-inline-start:21px}
+
+/* hall map */
+.seatview{margin:4px 0 12px}
+.maptools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.zoom{display:flex;align-items:center;gap:4px;padding:3px;border-radius:12px;background:var(--track)}
+.zoom .num{min-width:3.4em;text-align:center;font-size:.85rem;font-weight:700}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:.88rem}
+.mapbox{overflow:auto;border:1px solid var(--line);border-radius:20px;background:var(--card);max-height:75vh;-webkit-overflow-scrolling:touch}
+.mapbox svg{display:block;height:auto;min-width:100%}
+.mtbl,.mdec{cursor:grab;touch-action:none}
+.mtbl.drag,.mdec.drag{cursor:grabbing;opacity:.85}
+.mtbl:hover circle:nth-child(3){filter:brightness(1.08)}

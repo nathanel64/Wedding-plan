@@ -280,7 +280,7 @@ function applyRow(r) {
   if (k === 'meta' && key === 'settings') S.settings = {...S.settings, ...d};
   else if (k === 'expenses') { const e = {...d, id: key}, i = S.expenses.findIndex(x => x.id === key); i >= 0 ? S.expenses[i] = e : S.expenses.push(e); S.expenses.sort((a, b) => (a.order || 0) - (b.order || 0)); }
   else if (k === 'guestgroups') { const g = {...d, id: key, guests: [...(d.guests || [])]}, i = S.groups.findIndex(x => x.id === key); i >= 0 ? S.groups[i] = g : S.groups.push(g); S.groups.sort((a, b) => (a.order || 0) - (b.order || 0)); }
-  else if (k === 'meta' && key === 'seating') S.seating = {tables: [...(d.tables || [])]};
+  else if (k === 'meta' && key === 'seating') S.seating = {tables: [...(d.tables || [])], decor: {...(d.decor || {})}};
   else if (k === 'meta' && key === 'timeline') S.timeline = {items: [...(d.items || [])]};
   else if (k === 'meta' && key === 'invite') S.invite = {...d};
   else if (k === 'meta' && key === 'gifts') S.gifts = {items: [...(d.items || [])]};
@@ -700,6 +700,7 @@ function renderSeating() {
       <span class="prog"><i style="width:${pct.toFixed(0)}%"></i></span>
       <small class="tnames">${esc(names.slice(0, 4).join(', '))}${names.length > 4 ? ` ועוד ${names.length - 4}` : ''}</small></button>`;
   }).join('') || '<p class="empty">עדיין אין שולחנות. לחצו "+ כמה שולחנות" כדי ליצור את כולם בבת אחת.</p>';
+  renderMap();
 }
 let editT = null;
 function openTable(id) {
@@ -731,10 +732,10 @@ $('tDlg').addEventListener('click', ev => {
   const a = ev.target.closest('[data-seat]'); if (a) { editT.gs.push(a.dataset.seat); renderTableDlg(); return; }
   const r = ev.target.closest('[data-unseat]'); if (r) { editT.gs = editT.gs.filter(x => x !== r.dataset.unseat); renderTableDlg(); }
 });
-async function saveSeating() { seatCache = null; renderAll(); await save('meta/seating', {tables: S.seating.tables}); }
+async function saveSeating() { seatCache = null; renderAll(); await save('meta/seating', {tables: S.seating.tables, decor: S.seating.decor || {}}); }
 $('tForm').addEventListener('submit', async ev => {
   ev.preventDefault();
-  const t = {id: editT.id, name: $('tName').value.trim() || editT.name, cap: num($('tCap').value) || 0, gs: editT.gs, ...(editT.tag ? {tag: editT.tag} : {})};
+  const t = {id: editT.id, name: $('tName').value.trim() || editT.name, cap: num($('tCap').value) || 0, gs: editT.gs, ...(editT.tag ? {tag: editT.tag} : {}), ...(editT.x != null ? {x: editT.x, y: editT.y} : {})};
   // a guest sits at one table only
   for (const o of S.seating.tables) if (o.id !== t.id) o.gs = (o.gs || []).filter(id => !t.gs.includes(id));
   const i = S.seating.tables.findIndex(x => x.id === t.id); i >= 0 ? S.seating.tables[i] = t : S.seating.tables.push(t);
@@ -743,6 +744,136 @@ $('tForm').addEventListener('submit', async ev => {
 $('tDel').addEventListener('click', () => { const id = editT.id; $('tDlg').close(); delTable(id); });
 $('tList').addEventListener('click', ev => { const b = ev.target.closest('[data-table]'); if (b) openTable(b.dataset.table); });
 $('tAdd').addEventListener('click', () => openTable(null));
+/* ---------- hall map (sketch) ---------- */
+const MAP_W = 1000;
+let seatView = 'cards', mapZoom = 1;
+try { seatView = localStorage.getItem('wp-seatview') || 'cards'; mapZoom = +localStorage.getItem('wp-mapzoom') || 1; } catch (e) {}
+const DECOR_DEF = {stage: {x: 380, y: 30, w: 240, h: 80, n: 'במה / חופה'}, floor: {x: 330, y: 150, w: 340, h: 260, n: 'רחבת ריקודים'}, bar: {x: 40, y: 40, w: 160, h: 70, n: 'בר'}};
+const decorOf = () => { const d = S.seating.decor || {}; return Object.fromEntries(Object.entries(DECOR_DEF).map(([k, v]) => [k, {...v, ...(d[k] || {})}])); };
+const tRad = t => 34 + Math.min(t.cap || 10, 30) * 0.7;
+const tNum = t => (String(t.name).match(/\d+/) || [''])[0] || String(t.name).slice(0, 3);
+function tableSide(t) {
+  const SI = sideInfo(), c = {groom: 0, bride: 0};
+  for (const id of t.gs || []) { const r = guestById(id); if (r) c[SI.get(r.g.id)?.side || 'groom'] += seatCount(r.x); }
+  return c.bride > c.groom ? 'bride' : c.groom ? 'groom' : '';
+}
+// place tables that have no spot yet (or all of them): groom side on the right, bride side on the left
+function layoutTables(all) {
+  const ts = S.seating.tables || [], D = decorOf(), top = D.floor.y + D.floor.h + 130;
+  const free = all ? ts : ts.filter(t => t.x == null);
+  if (!free.length) return false;
+  const taken = all ? [] : ts.filter(t => t.x != null).map(t => [t.x, t.y]);
+  const cols = {groom: [560, 680, 800, 920], bride: [440, 320, 200, 80]};
+  // spots beside the dance floor first, then rows below it
+  const spots = {groom: [], bride: []};
+  for (let y = D.floor.y + 50; y < D.floor.y + D.floor.h; y += 120) { spots.groom.push([800, y], [920, y]); spots.bride.push([200, y], [80, y]); }
+  for (let r = 0; r < 60; r++) { const y = top + r * 120; for (const s of ['groom', 'bride']) for (const x of cols[s]) spots[s].push([x, y]); }
+  const near = (x, y) => taken.some(([a, b]) => Math.abs(a - x) < 100 && Math.abs(b - y) < 100);
+  let alt = 0;
+  for (const t of free) {
+    const s = tableSide(t) || (alt++ % 2 ? 'bride' : 'groom');
+    const list = spots[s]; let p;
+    while (list.length && near(...(p = list.shift())));
+    if (!p) p = [500, top + taken.length * 20];
+    t.x = p[0]; t.y = p[1]; taken.push(p);
+  }
+  return true;
+}
+function mapPalette(light) {
+  if (light) return {bg: '#ffffff', ink: '#2a1d24', muted: '#8b7680', line: '#e8dce1', rose: '#c2456d', gold: '#c8922e', track: '#f3eaee', decor: '#f6eef1', over: '#c62828'};
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  return {bg: v('--solid'), ink: v('--ink'), muted: v('--muted'), line: v('--line'), rose: v('--rose'), gold: v('--gold'), track: v('--track'), decor: v('--track'), over: '#e0475e'};
+}
+function mapSvg(light) {
+  const P = mapPalette(light), D = decorOf(), ts = S.seating.tables || [];
+  const H = Math.max(900, ...ts.map(t => (t.y || 0) + 130), ...Object.values(D).map(d => d.y + d.h + 40));
+  const deco = Object.entries(D).map(([k, d]) => `<g class="mdec" data-md="${k}" transform="translate(${d.x} ${d.y})"><rect width="${d.w}" height="${d.h}" rx="18" fill="${P.decor}" stroke="${P.line}" stroke-width="3" ${k === 'floor' ? `stroke-dasharray="12 8"` : ''}/><text x="${d.w / 2}" y="${d.h / 2 + 9}" text-anchor="middle" font-size="26" font-weight="700" fill="${P.muted}">${esc(d.n)}</text></g>`).join('');
+  const tbl = ts.map(t => {
+    const n = tablePeople(t), c = t.cap || 0, r = tRad(t), full = c && n >= c, over = c && n > c, s = tableSide(t);
+    const fill = over ? P.over : full ? P.rose : n ? P.gold : P.bg, txt = n ? '#fff' : P.ink;
+    const pct = c ? Math.min(1, n / c) : 0, circ = 2 * Math.PI * (r + 7);
+    return `<g class="mtbl" data-mt="${esc(t.id)}" transform="translate(${t.x} ${t.y})">
+      <circle r="${r + 7}" fill="none" stroke="${P.track}" stroke-width="6"/>
+      <circle r="${r + 7}" fill="none" stroke="${s === 'bride' ? P.rose : P.gold}" stroke-width="6" stroke-dasharray="${(pct * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90)"/>
+      <circle r="${r}" fill="${fill}" stroke="${n ? 'none' : P.line}" stroke-width="3"/>
+      <text y="-2" text-anchor="middle" font-size="${tNum(t).length > 2 ? 24 : 30}" font-weight="800" fill="${txt}">${esc(tNum(t))}</text>
+      <text y="26" text-anchor="middle" font-size="19" font-weight="600" fill="${txt}" opacity=".9">${n}/${c}</text></g>`;
+  }).join('');
+  const legend = light ? `<text x="${MAP_W / 2}" y="${H - 20}" text-anchor="middle" font-size="22" fill="${P.muted}">${esc(sideShort('groom'))}: ימין · ${esc(sideShort('bride'))}: שמאל · ${ts.length} שולחנות</text>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MAP_W} ${H}" width="${MAP_W}" height="${H}" font-family="Heebo, Arial, sans-serif" direction="rtl">
+    <rect width="${MAP_W}" height="${H}" fill="${light ? '#fff' : 'none'}"/>
+    <text x="${MAP_W * .75}" y="${D.floor.y + D.floor.h + 55}" text-anchor="middle" font-size="22" font-weight="700" fill="${P.gold}">צד ${esc(sideShort('groom'))}</text>
+    <text x="${MAP_W * .25}" y="${D.floor.y + D.floor.h + 55}" text-anchor="middle" font-size="22" font-weight="700" fill="${P.rose}">צד ${esc(sideShort('bride'))}</text>
+    ${deco}${tbl}${legend}</svg>`;
+}
+function renderMap() {
+  document.querySelectorAll('#seatView [role=radio]').forEach(b => b.setAttribute('aria-checked', b.dataset.v === seatView));
+  $('tList').hidden = seatView === 'map'; $('mapWrap').hidden = seatView !== 'map';
+  if (seatView !== 'map' || mapDrag) return;
+  if (!(S.seating.tables || []).length) { $('mapBox').innerHTML = '<p class="empty">עדיין אין שולחנות. אפשר להשתמש ב"הושבה אוטומטית" או להוסיף שולחנות.</p>'; return; }
+  if (layoutTables(false)) { saveSeatingQuiet(); }
+  $('mapBox').innerHTML = mapSvg(false);
+  const svg = $('mapBox').querySelector('svg'); svg.removeAttribute('height'); svg.style.width = (mapZoom * 100) + '%';
+  $('mapZoomV').textContent = Math.round(mapZoom * 100) + '%';
+}
+let saveQT = 0;
+function saveSeatingQuiet() { clearTimeout(saveQT); saveQT = setTimeout(() => save('meta/seating', {tables: S.seating.tables, decor: S.seating.decor || {}}), 400); }
+let mapDrag = null;
+$('mapBox').addEventListener('pointerdown', ev => {
+  const g = ev.target.closest('[data-mt],[data-md]'); if (!g || ro) return;
+  const svg = g.ownerSVGElement, m = svg.getScreenCTM().inverse(), p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m);
+  const tr = g.transform.baseVal.consolidate().matrix;
+  mapDrag = {g, svg, m, sx: p.x, sy: p.y, ox: tr.e, oy: tr.f, moved: false, id: ev.pointerId};
+  g.setPointerCapture(ev.pointerId); ev.preventDefault();
+});
+$('mapBox').addEventListener('pointermove', ev => {
+  if (!mapDrag || ev.pointerId !== mapDrag.id) return;
+  const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(mapDrag.m), dx = p.x - mapDrag.sx, dy = p.y - mapDrag.sy;
+  if (!mapDrag.moved && Math.hypot(dx, dy) < 8) return;
+  mapDrag.moved = true; mapDrag.g.classList.add('drag');
+  mapDrag.nx = Math.round(Math.max(0, Math.min(MAP_W, mapDrag.ox + dx)) / 10) * 10; mapDrag.ny = Math.round(Math.max(0, mapDrag.oy + dy) / 10) * 10;
+  mapDrag.g.setAttribute('transform', `translate(${mapDrag.nx} ${mapDrag.ny})`);
+});
+const mapUp = ev => {
+  if (!mapDrag || ev.pointerId !== mapDrag.id) return; const d = mapDrag; mapDrag = null; d.g.classList.remove('drag');
+  if (!d.moved) { if (d.g.dataset.mt) openTable(d.g.dataset.mt); else if (d.g.dataset.md) renameDecor(d.g.dataset.md); return; }
+  if (d.g.dataset.mt) { const t = S.seating.tables.find(x => x.id === d.g.dataset.mt); if (t) { t.x = d.nx; t.y = d.ny; } }
+  else { S.seating.decor = {...(S.seating.decor || {}), [d.g.dataset.md]: {...((S.seating.decor || {})[d.g.dataset.md] || {}), x: d.nx, y: d.ny}}; }
+  saveSeatingQuiet(); renderMap();
+};
+$('mapBox').addEventListener('pointerup', mapUp); $('mapBox').addEventListener('pointercancel', mapUp);
+function renameDecor(k) {
+  const cur = decorOf()[k], n = prompt('שם האזור (למשל: במה, חופה, בר, כניסה)', cur.n); if (n == null) return;
+  S.seating.decor = {...(S.seating.decor || {}), [k]: {...((S.seating.decor || {})[k] || {}), n: n.trim() || DECOR_DEF[k].n}}; saveSeatingQuiet(); renderMap();
+}
+$('seatView').addEventListener('click', ev => { const b = ev.target.closest('[role=radio]'); if (!b) return; seatView = b.dataset.v; try { localStorage.setItem('wp-seatview', seatView); } catch (e) {} renderMap(); });
+const setZoom = z => { mapZoom = Math.max(1, Math.min(3, z)); try { localStorage.setItem('wp-mapzoom', mapZoom); } catch (e) {} renderMap(); };
+$('mapZin').addEventListener('click', () => setZoom(mapZoom + .5));
+$('mapZout').addEventListener('click', () => setZoom(mapZoom - .5));
+$('mapRe').addEventListener('click', async () => {
+  if (ro) return; const before = JSON.parse(JSON.stringify(S.seating.tables));
+  layoutTables(true); S.seating.decor = {}; await saveSeating();
+  undoToast('המפה סודרה מחדש', async () => { S.seating.tables = before; await saveSeating(); });
+});
+function mapPng(cb) {
+  const svgTxt = mapSvg(true), img = new Image();
+  img.onload = () => { const k = 2, c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; const x = c.getContext('2d'); x.scale(k, k); x.drawImage(img, 0, 0); cb(c.toDataURL('image/png')); };
+  img.onerror = () => note('לא הצלחתי ליצור תמונה');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgTxt);
+}
+function tableListHtml() {
+  return (S.seating.tables || []).map(t => `<div class="pt"><b>${esc(t.name)}</b> (${tablePeople(t)}/${t.cap || 0}) ${t.tag ? '· ' + esc(t.tag) : ''}<br>${(t.gs || []).map(id => guestById(id)).filter(Boolean).map(r => esc(r.x.n) + (seatCount(r.x) > 1 ? ' ×' + seatCount(r.x) : '')).join(', ')}</div>`).join('');
+}
+$('mapPng').addEventListener('click', () => mapPng(url => { const a = document.createElement('a'); a.href = url; a.download = 'מפת-הושבה.png'; document.body.appendChild(a); a.click(); a.remove(); note('התמונה ירדה ✓'); }));
+$('mapPdf').addEventListener('click', () => mapPng(url => {
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;opacity:0'; document.body.appendChild(f);
+  const st = S.settings;
+  f.contentDocument.write(`<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><title>מפת הושבה</title><style>body{font-family:Heebo,Arial,sans-serif;margin:0;color:#2a1d24}h1{font-size:20px;margin:0 0 8px}img{width:100%;max-height:96vh;object-fit:contain}.list{columns:2;column-gap:24px;font-size:11px}.pt{break-inside:avoid;margin:0 0 8px}@page{size:A4;margin:12mm}.pb{break-before:page}</style></head><body><h1>מפת הושבה · ${esc(st.groom || '')} ו${esc(st.bride || '')}${st.date ? ' · ' + esc(fmtD(st.date)) : ''}</h1><img src="${url}"><div class="pb"><h1>מי יושב איפה</h1><div class="list">${tableListHtml()}</div></div></body></html>`);
+  f.contentDocument.close();
+  f.contentWindow.onafterprint = () => setTimeout(() => f.remove(), 500);
+  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
+}));
+
 /* ---------- automatic seating ---------- */
 function autoSeat({who, mode, cap, knight}) {
   const SI = sideInfo(), keep = mode === 'fill';
