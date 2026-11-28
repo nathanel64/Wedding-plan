@@ -616,11 +616,17 @@ function payLine(e, p, a) {
 }
 function renderSoon() {
   const pays = upcomingPays(30), lim = addDays(30);
-  const tasks = S.tasks.filter(t => !t.done && t.d && t.d <= lim).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8);
+  const showT = !S.settings.hideTasks; $('soonTasks').checked = showT; $('soonTglWrap').hidden = ro;
+  $('soonSub').textContent = showT ? 'תשלומים ומשימות ל-30 הימים הקרובים, כולל מה שבאיחור' : 'תשלומים ל-30 הימים הקרובים, כולל מה שבאיחור (המשימות מוסתרות)';
+  const tasks = showT ? S.tasks.filter(t => !t.done && t.d && t.d <= lim).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8) : [];
   $('soon').innerHTML = (pays.length ? `<h3>תשלומים</h3><ul class="plist">${pays.map(({e, p}) => payLine(e, p)).join('')}</ul>` : '') +
     (tasks.length ? `<h3>משימות</h3><ul class="plist">${tasks.map(taskRow).join('')}</ul>` : '') ||
-    '<p class="empty">אין תשלומים או משימות עם תאריך בחודש הקרוב. מוסיפים תשלומים בחלון של כל הוצאה, ומשימות בלשונית "עוד".</p>';
+    (showT ? '<p class="empty">אין תשלומים או משימות עם תאריך בחודש הקרוב. מוסיפים תשלומים בחלון של כל הוצאה, ומשימות בלשונית "עוד".</p>' : '<p class="empty">אין תשלומים בחודש הקרוב.</p>');
 }
+$('soonTasks').addEventListener('change', async () => {
+  if (ro) return; S.settings = {...S.settings, hideTasks: !$('soonTasks').checked}; renderSoon();
+  await save('meta/settings', S.settings);
+});
 async function markPaid(eid, pid) {
   const e = S.expenses.find(x => x.id === eid), p = e?.pays?.find(x => x.id === pid); if (!e || !p) return;
   p.done = true; p.pd = todayStr(); e.paid = paidOf(e); renderAll();

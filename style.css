@@ -500,3 +500,11 @@ body.rows li.swiping::before{border-radius:0}
 .tcard .ttag{display:block;font-weight:600;font-size:.78rem;color:var(--rose)}
 label.chk{display:flex;align-items:center;gap:10px;font-weight:600}
 label.chk input{width:22px;height:22px;accent-color:var(--rose)}
+
+.soonhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tgl{display:inline-flex;align-items:center;gap:8px;font-size:.88rem;font-weight:700;color:var(--muted);cursor:pointer;user-select:none}
+.tgl[hidden]{display:none}
+.tgl input{appearance:none;-webkit-appearance:none;flex:none;min-height:0!important;min-width:0;padding:0!important;border:0!important;box-shadow:none!important;outline-offset:2px;width:42px!important;height:24px!important;border-radius:99px;background:var(--track2);position:relative;cursor:pointer;transition:background .2s;margin:0}
+.tgl input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:inset-inline-start .2s}
+.tgl input:checked{background:var(--rose)}
+.tgl input:checked::after{inset-inline-start:21px}
