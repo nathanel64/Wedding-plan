@@ -345,3 +345,33 @@ button.kpi:active{transform:scale(.98)}
 .rsvp-inv{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 10px 30px #3a142422;margin-bottom:6px}
 .rsvp-when small{font-size:.9rem;color:var(--muted);font-weight:500}
 @media (max-width:760px){.invgrid{grid-template-columns:minmax(0,1fr)}.invprev{position:static}}
+
+/* v4: events, sequential send, envelopes, final summary */
+.evchips{display:flex;flex-wrap:wrap;gap:8px}
+.evchip{min-height:42px;padding:6px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--solid);font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
+.evchip[aria-checked=true]{border-color:var(--rose);background:var(--roseSoft);color:var(--rose)}
+.evpills button[aria-checked=true]{background:var(--rose);border-color:var(--rose);color:#fff}
+.evrow{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:10px;border-radius:14px;background:var(--track);margin-bottom:8px}
+.evrow label{flex:1 1 140px}.evrow .grow{flex:2 1 160px}
+.scard{display:grid;gap:14px;text-align:start}
+.sperson{display:flex;gap:16px;align-items:center}
+.sperson h2{font-size:1.6rem}.sperson p{margin:2px 0}
+.sphone{font-weight:700;font-size:1.05rem;text-align:end}
+.av.lg{width:64px;height:64px;font-size:1.3rem}
+.btn.big{min-height:60px;font-size:1.15rem;border-radius:18px;width:100%}
+.btn.big svg{width:24px;height:24px}
+.msgprev summary{cursor:pointer;color:var(--muted);font-weight:600;min-height:40px;display:flex;align-items:center}
+.msgprev pre{white-space:pre-wrap;font:inherit;background:var(--track);border-radius:14px;padding:12px;margin:6px 0 0}
+.envcard{display:grid;gap:12px}
+.search.big input{min-height:58px;font-size:1.15rem}
+button.prow.pick{width:100%;font:inherit;color:inherit;text-align:start;cursor:pointer}
+button.prow.pick:hover{border-color:var(--rose)}
+.envpanel{display:grid;gap:10px;padding:14px;border-radius:18px;background:linear-gradient(135deg,var(--roseSoft),var(--goldSoft))}
+.envwho{margin:0;font-size:1.3rem}
+.bignum{font-size:1.6rem!important;font-weight:800;min-height:60px;text-align:center}
+.quickamts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sumh{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center}
+.finhero{display:grid;gap:4px;text-align:center;padding:24px}
+.finhero b{font-size:clamp(2.2rem,9vw,3.2rem);font-weight:800}
+.catrow.static{cursor:default}.catrow.static:hover{background:none}
+@media (max-width:420px){.quickamts{grid-template-columns:repeat(4,minmax(0,1fr))}.sperson h2{font-size:1.35rem}}

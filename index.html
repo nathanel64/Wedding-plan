@@ -75,11 +75,18 @@
       <label>מספר מנות משוער<input type="number" id="oPortions" inputmode="numeric" min="0" step="1" placeholder="למשל 500"></label>
       <label>מתנה ממוצעת לאורח ₪<input type="number" id="oGift" inputmode="numeric" min="0" step="10" placeholder="למשל 450"></label>
     </div>
+    <fieldset class="import events">
+      <legend>האירועים שלכם</legend>
+      <p class="muted sm">חתונה, חינה, שבת חתן… לכל מוזמן אפשר לסמן לאילו אירועים הוא מוזמן.</p>
+      <div id="oEvents"></div>
+      <div class="acts left" id="oEvPreset"><button type="button" class="btn ghost sm" data-preset="חינה">+ חינה</button><button type="button" class="btn ghost sm" data-preset="שבת חתן">+ שבת חתן</button><button type="button" class="btn ghost sm" data-preset="שבע ברכות">+ שבע ברכות</button><button type="button" class="btn ghost sm" id="oEvAdd">+ אירוע אחר</button></div>
+    </fieldset>
     <details class="msgbox">
-      <summary>נוסח הודעת ההזמנה ב-WhatsApp</summary>
+      <summary>נוסח ההודעות ב-WhatsApp</summary>
       <p class="muted sm">אפשר להשתמש ב: {שם} {חתן} {כלה} {תאריך} {שעה} {מקום} {קישור}. שורה עם פרט ריק לא תישלח.</p>
-      <textarea id="oMsg" rows="7"></textarea>
-      <button type="button" class="link" id="oMsgReset">החזרה לנוסח המקורי</button>
+      <label>הזמנה<textarea id="oMsg" rows="7"></textarea></label>
+      <label>תזכורת למי שלא ענה<textarea id="oMsg2" rows="6"></textarea></label>
+      <button type="button" class="link" id="oMsgReset">החזרה לנוסחים המקוריים</button>
     </details>
     <fieldset class="import">
       <legend>יש לכם כבר קובץ אקסל?</legend>
@@ -201,19 +208,20 @@
     <section id="guests" role="tabpanel" aria-labelledby="t-guests" hidden>
       <div class="head">
         <h1 class="title">מוזמנים</h1>
-        <button class="btn pri" id="gAdd"><svg><use href="#i-plus"/></svg>מוזמן חדש</button>
+        <div class="headbtns"><button class="btn ghost addbtn" id="gSend"><svg><use href="#i-wa"/></svg>שליחה רציפה</button><button class="btn pri" id="gAdd"><svg><use href="#i-plus"/></svg>מוזמן חדש</button></div>
       </div>
       <div class="filters">
         <label class="search"><span class="sr">חיפוש מוזמן</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="gQ" placeholder="חיפוש שם או טלפון"></label>
         <div class="seg three" role="radiogroup" aria-label="צד" id="gSide"></div>
+        <div id="gEvWrap" hidden><div class="pills evpills" role="radiogroup" aria-label="אירוע" id="gEv"></div></div>
         <div class="pills" role="radiogroup" aria-label="סינון" id="gF">
           <button role="radio" data-v="" aria-checked="true">כולם</button>
           <button role="radio" data-v="maybe" aria-checked="false">בהתלבטות</button>
-          <button role="radio" data-v="henna" aria-checked="false">חינה</button>
           <button role="radio" data-v="kids" aria-checked="false">עם ילדים</button>
           <button role="radio" data-v="yes" aria-checked="false">אישרו</button>
           <button role="radio" data-v="nores" aria-checked="false">טרם ענו</button>
           <button role="radio" data-v="unsent" aria-checked="false">לא נשלחה הזמנה</button>
+          <button role="radio" data-v="remind" aria-checked="false">נשלח ולא ענו</button>
           <button role="radio" data-v="noseat" aria-checked="false">בלי שולחן</button>
           <button role="radio" data-v="no" aria-checked="false">לא מגיעים</button>
           <button role="radio" data-v="gift" aria-checked="false">נתנו מתנה</button>
@@ -258,6 +266,58 @@
         <h2 id="h-dv">טלפונים של ספקים</h2>
         <ul class="plist" id="dayVendors"></ul>
       </section>
+    </section>
+
+    <!-- sequential sending -->
+    <section id="send" role="tabpanel" hidden>
+      <div class="head"><h1 class="title">שליחה רציפה</h1></div>
+      <div class="seg" role="radiogroup" aria-label="מה שולחים" id="sMode">
+        <button type="button" role="radio" data-v="inv">הזמנות</button>
+        <button type="button" role="radio" data-v="rem">תזכורות</button>
+      </div>
+      <div class="filters">
+        <div class="seg three" role="radiogroup" aria-label="צד" id="sSide"><button type="button" role="radio" data-v="" aria-checked="true">שני הצדדים</button><button type="button" role="radio" data-v="groom" aria-checked="false">צד החתן</button><button type="button" role="radio" data-v="bride" aria-checked="false">צד הכלה</button></div>
+        <label id="sEvWrap" hidden>אירוע<select id="sEv"></select></label>
+      </div>
+      <div class="kpis" id="sStats"></div>
+      <div class="card scard" id="sCard" aria-live="polite"></div>
+    </section>
+
+    <!-- envelopes -->
+    <section id="env" role="tabpanel" hidden>
+      <div class="head"><h1 class="title">רישום מעטפות</h1></div>
+      <div class="kpis" id="envStats"></div>
+      <div class="card envcard">
+        <label class="search big"><span class="sr">חיפוש אורח</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="envQ" placeholder="מקלידים שם של מי שנתן…" autocomplete="off"></label>
+        <ul class="plist" id="envRes"></ul>
+        <form id="envForm" class="envpanel" hidden>
+          <p class="envwho"><b id="envWho"></b></p>
+          <p class="muted sm" id="envHad"></p>
+          <label>סכום ₪<input type="number" id="envAmt" min="1" step="any" inputmode="decimal" class="bignum"></label>
+          <div class="quickamts" id="envQuick"><button type="button" class="btn ghost sm" data-amt="200">200</button><button type="button" class="btn ghost sm" data-amt="300">300</button><button type="button" class="btn ghost sm" data-amt="400">400</button><button type="button" class="btn ghost sm" data-amt="500">500</button><button type="button" class="btn ghost sm" data-amt="600">600</button><button type="button" class="btn ghost sm" data-amt="800">800</button><button type="button" class="btn ghost sm" data-amt="1000">1000</button><button type="button" class="btn ghost sm" data-amt="1500">1500</button></div>
+          <label class="check" id="envAddWrap" hidden><input type="checkbox" id="envAdd"><span>הוספה לסכום שכבר רשום</span></label>
+          <div class="acts"><button type="button" class="btn ghost" id="envCancel">ביטול</button><button type="submit" class="btn pri">רישום</button></div>
+        </form>
+      </div>
+      <details class="card">
+        <summary class="sumh">מעטפה בלי שם או של מי שלא ברשימה</summary>
+        <form id="envNoName" class="quick">
+          <label class="grow">שם או הערה (רשות)<input id="envXN" placeholder="למשל: מעטפה בלי כרטיס"></label>
+          <label>סכום ₪<input type="number" id="envXA" min="1" step="any" inputmode="decimal"></label>
+          <button class="btn pri" type="submit">רישום</button>
+        </form>
+      </details>
+      <section class="card" aria-labelledby="h-envr"><h2 id="h-envr">נרשמו לאחרונה</h2><ul class="plist" id="envRecent"></ul></section>
+      <p class="muted sm">עובד גם בלי קליטה באולם: הרישום נשמר בטלפון ומסתנכרן כשהקליטה חוזרת.</p>
+    </section>
+
+    <!-- final money summary -->
+    <section id="final" role="tabpanel" hidden>
+      <div class="head"><h1 class="title">סיכום כספי</h1><button type="button" class="btn ghost" id="finExport"><svg><use href="#i-down"/></svg>ייצוא לאקסל</button></div>
+      <div class="card finhero" id="finHero"></div>
+      <div class="kpis" id="finFigs"></div>
+      <section class="card" aria-labelledby="h-fc"><h2 id="h-fc">מתנות לפי קטגוריה</h2><ul class="bars cats" id="finCats"></ul></section>
+      <section class="card" aria-labelledby="h-fo"><h2 id="h-fo">מה עוד נשאר לשלם</h2><ul class="plist" id="finOpen"></ul></section>
     </section>
 
     <!-- invitation -->
@@ -388,10 +448,8 @@
       <label>אישרו הגעה (כמה)<input type="number" id="hE" min="0" step="1" inputmode="numeric" placeholder="ריק = טרם ענו"></label>
       <label>מתנה ₪<input type="number" id="hG" min="0" step="any" inputmode="decimal" placeholder="ריק = טרם נרשם"></label>
     </div>
-    <div class="row2">
-      <label>מתוכם לחינה<input type="number" id="hH" min="0" step="1" inputmode="numeric"></label>
-      <label>מתוכם ילדים<input type="number" id="hK" min="0" step="1" inputmode="numeric"></label>
-    </div>
+    <fieldset class="bare"><legend>מוזמנים ל…</legend><div class="evchips" id="hEv"></div></fieldset>
+    <label>מתוכם ילדים<input type="number" id="hK" min="0" step="1" inputmode="numeric"></label>
     <label class="check"><input type="checkbox" id="hM"><span>בהתלבטות אם להזמין</span></label>
     <div class="rsvpbox" id="hRsvp" hidden>
       <p class="sm" id="hRsvpInfo"></p>
@@ -516,6 +574,8 @@
   <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8.5" width="17" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 12.5h17M12 8.5v12M12 8.5c-1-3-5-4.5-5.5-2S10 8.5 12 8.5zm0 0c1-3 5-4.5 5.5-2S14 8.5 12 8.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 3h3l1.5 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 </svg>
 
