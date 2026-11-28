@@ -59,8 +59,12 @@ const colorOf = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeA
 const initials = n => { const w = String(n).replace(/[^\p{L}\s]/gu, ' ').trim().split(/\s+/); return (w[0]?.[0] || '') + (w[1]?.[0] || ''); };
 
 /* ---------- rendering ---------- */
-const kpi = (label, val, sub, dot, cls, hl) =>
-  `<div class="kpi${hl ? ' hl' : ''}"><span>${dot ? `<i class="dot" style="background:${dot}"></i>` : ''}${esc(label)}</span><b class="${cls || ''}">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+/* kpi card; with `to` ("view|filter|search") it becomes a button that opens that list */
+const kpi = (label, val, sub, dot, cls, hl, to) => {
+  const tag = to ? 'button' : 'div', attr = to ? ` type="button" data-go="${esc(to)}"` : '';
+  return `<${tag} class="kpi${hl ? ' hl' : ''}${to ? ' link-card' : ''}"${attr}><span>${dot ? `<i class="dot" style="background:${dot}"></i>` : ''}${esc(label)}${to ? '<i class="chev" aria-hidden="true">‹</i>' : ''}</span><b class="${cls || ''}">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</${tag}>`;
+};
+const CAT_COLORS = ['#c2456b', '#c8922e', '#7a5ea8', '#2e8a7a', '#3a6ea5', '#d07a4f', '#8a4f7d', '#6b8f3a', '#b23a8a', '#4f7d9a'];
 
 function renderSummary() {
   const T = totals(), base = T.all || 1;
@@ -73,36 +77,69 @@ function renderSummary() {
   $('ring').setAttribute('aria-label', `סה״כ מתוכנן ${money(T.all)}. שולם ${money(T.paid)}, נשאר לשלם על מה שנסגר ${money(T.due)}, טרם נסגר ${money(T.open)}.`);
   const port = S.settings.portions || 0, gift = S.settings.avgGift || 0;
   $('figs').innerHTML =
-    kpi('שולם עד כה', M(T.paid), '', '#c8922e') +
-    kpi('נשאר לשלם', M(T.due), 'לספקים שנסגרו', 'var(--rose)') +
-    kpi('טרם נסגר', M(T.open), 'הערכת מחיר', 'var(--track2)') +
-    kpi('עלות למנה', M(port ? T.all / port : 0), `לפי ${port} מנות`) +
-    (T.noprice ? kpi('פריטים בלי מחיר', `<span class="num">${T.noprice}</span>`, 'לא נכללים בסכום') : '');
+    kpi('שולם עד כה', M(T.paid), '', '#c8922e', '', false, 'expenses|done') +
+    kpi('נשאר לשלם', M(T.due), 'לספקים שנסגרו', 'var(--rose)', '', false, 'expenses|due') +
+    kpi('טרם נסגר', M(T.open), 'הערכת מחיר', 'var(--track2)', '', false, 'expenses|open') +
+    kpi('עלות למנה', M(port ? T.all / port : 0), `לפי ${port} מנות`, '', '', false, 'expenses|') +
+    (T.noprice ? kpi('פריטים בלי מחיר', `<span class="num">${T.noprice}</span>`, 'לא נכללים בסכום', '', '', false, 'expenses|noprice') : '');
   const gifts = gift * port, bal = gifts - T.all;
   let rec = 0, givers = 0, gp = 0;
   for (const g of S.groups) for (const x of g.guests) if (x.g > 0) { rec += x.g; givers++; gp += x.q || 0; }
   const act = rec - T.all;
   $('balFigs').innerHTML = kpi('מתנות צפויות', M(gifts), `${port} × ${money(gift)}`) +
     kpi(bal >= 0 ? 'רווח צפוי' : 'הפסד צפוי', M(Math.abs(bal)), 'מתנות צפויות פחות הוצאות', '', bal >= 0 ? 'pos' : 'neg', true) +
-    (rec ? kpi('מתנות שהתקבלו', M(rec), `${givers} רשומות · ממוצע ${money(gp ? rec / gp : 0)} לאיש`, '#c8922e') +
+    (rec ? kpi('מתנות שהתקבלו', M(rec), `${givers} רשומות · ממוצע ${money(gp ? rec / gp : 0)} לאיש`, '#c8922e', '', false, 'guests|gift') +
       kpi(act >= 0 ? 'רווח בפועל' : 'חסר לכיסוי', M(Math.abs(act)), 'מתנות שהתקבלו פחות הוצאות', '', act >= 0 ? 'pos' : 'neg') : '');
   if (document.activeElement !== $('sPortions')) $('sPortions').value = port;
   if (document.activeElement !== $('sGift')) $('sGift').value = gift;
 
-  const cats = {};
-  for (const e of S.expenses) { const t = total(e); if (!t) continue; const c = cats[e.cat] || (cats[e.cat] = {t: 0, p: 0}); c.t += t; c.p += Math.min(t, paidOf(e)); }
-  const rows = Object.entries(cats).sort((a, b) => b[1].t - a[1].t), mx = rows[0]?.[1].t || 1;
-  $('catBars').innerHTML = rows.map(([c, v]) => `<li><span>${esc(c)}</span>${M(v.t)}<span class="bar" aria-hidden="true"><i class="p" style="width:${(v.p / mx * 100).toFixed(1)}%"></i><i class="t" style="width:${((v.t - v.p) / mx * 100).toFixed(1)}%"></i></span></li>`).join('') || '<li class="empty">עוד אין הוצאות עם מחיר</li>';
+  renderCatChart();
 
   const G = allGuests(), SI = sideInfo(); let q = 0, h = 0, k = 0, m = 0, y = 0, ans = 0; const side = {groom: 0, bride: 0};
   for (const g of G) { q += g.q || 0; h += g.h || 0; k += g.k || 0; if (g.m) m += g.q || 0; if (g.e != null) { ans++; y += g.e; } side[SI.get(g.gid)?.side || 'groom'] += g.q || 0; }
   $('gsSub').textContent = `${G.length} רשומות · ${sideShort('groom')} ${side.groom} · ${sideShort('bride')} ${side.bride}`;
-  $('guestFigs').innerHTML = kpi('מוזמנים', `<span class="num">${q}</span>`, 'אנשים', '', '', true) +
-    kpi(port >= q ? 'מנות פנויות' : 'חסרות מנות', `<span class="num">${Math.abs(port - q)}</span>`, `${port} מנות`, '', port >= q ? 'pos' : 'neg') +
-    kpi('אישרו הגעה', `<span class="num">${y}</span>`, `${ans} רשומות ענו`) +
-    kpi('בהתלבטות', `<span class="num">${m}</span>`, 'אנשים') +
-    kpi('לחינה', `<span class="num">${h}</span>`) + kpi('ילדים', `<span class="num">${k}</span>`);
+  $('guestFigs').innerHTML = kpi('מוזמנים', `<span class="num">${q}</span>`, 'אנשים', '', '', true, 'guests|') +
+    kpi(port >= q ? 'מנות פנויות' : 'חסרות מנות', `<span class="num">${Math.abs(port - q)}</span>`, `${port} מנות`, '', port >= q ? 'pos' : 'neg', false, 'seating|') +
+    kpi('אישרו הגעה', `<span class="num">${y}</span>`, `${ans} רשומות ענו`, '', '', false, 'guests|yes') +
+    kpi('בהתלבטות', `<span class="num">${m}</span>`, 'אנשים', '', '', false, 'guests|maybe') +
+    kpi('לחינה', `<span class="num">${h}</span>`, '', '', '', false, 'guests|henna') + kpi('ילדים', `<span class="num">${k}</span>`, '', '', '', false, 'guests|kids');
 }
+
+function renderCatChart() {
+  const cats = {};
+  for (const e of S.expenses) { const t = total(e); if (!t) continue; const c = cats[e.cat] || (cats[e.cat] = {t: 0, p: 0, items: []}); c.t += t; c.p += Math.min(t, paidOf(e)); c.items.push(e); }
+  const rows = Object.entries(cats).sort((a, b) => b[1].t - a[1].t), sum = rows.reduce((s, [, v]) => s + v.t, 0) || 1;
+  if (!rows.length) { $('catDonut').innerHTML = ''; $('catBars').innerHTML = '<li class="empty">עוד אין הוצאות עם מחיר</li>'; return; }
+  // donut: the 7 biggest categories get their own colour, the rest are grouped as "אחר"
+  const top = rows.slice(0, 7), rest = rows.slice(7), restT = rest.reduce((s, [, v]) => s + v.t, 0);
+  const segs = top.map(([c, v], i) => ({c, t: v.t, col: CAT_COLORS[i]})); if (restT) segs.push({c: 'אחר', t: restT, col: 'var(--track2)'});
+  let off = 0;
+  const arcs = segs.map(sg => { const pct = sg.t / sum * 100, gap = segs.length > 1 ? Math.min(0.8, pct / 3) : 0;
+    const a = `<circle cx="60" cy="60" r="46" pathLength="100" stroke="${sg.col}" stroke-dasharray="${Math.max(0, pct - gap).toFixed(2)} ${(100 - pct + gap).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"><title>${esc(sg.c)}: ${Math.round(pct)}%</title></circle>`; off += pct; return a; }).join('');
+  $('catDonut').innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true">${arcs}</svg><div class="mid"><span>${rows.length} קטגוריות</span><b>${esc('₪' + Math.round(sum).toLocaleString('he-IL'))}</b></div>`;
+  $('catDonut').setAttribute('aria-label', 'חלוקת ההוצאות: ' + segs.map(sg => `${sg.c} ${Math.round(sg.t / sum * 100)}%`).join(', '));
+  $('catBars').innerHTML = rows.map(([c, v], i) => {
+    const pct = v.t / sum * 100, col = i < 7 ? CAT_COLORS[i] : 'var(--track2)';
+    const vendor = v.items.length === 1 && v.items[0].desc && v.items[0].desc !== c ? v.items[0].desc : '';
+    return `<li><button type="button" class="catrow" data-go="expenses||${esc(c)}">
+      <span class="cname"><i class="dot" style="background:${col}"></i><span>${esc(c)}${vendor ? `<small class="vend">${esc(vendor)}</small>` : ''}</span></span>
+      <span class="cval">${M(v.t)}<small dir="ltr">${pct < 1 ? '<1' : Math.round(pct)}%</small></span>
+      <span class="cbar" aria-hidden="true"><i style="width:${pct.toFixed(1)}%;background:${col}"></i></span>
+      ${v.p ? `<small class="cpaid">שולם ${esc(money(v.p))}${v.p >= v.t ? ' · הכל' : ''}</small>` : ''}</button></li>`;
+  }).join('');
+}
+
+/* clicking a card or a category opens the matching list */
+function goTo(to) {
+  const [view, filter = '', search = ''] = to.split('|');
+  const setPill = (id, v) => $(id) && $(id).querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x.dataset.v === v));
+  if (view === 'expenses') { $('eQ').value = search; setPill('eF', filter); renderExpenses(); }
+  if (view === 'guests') { $('gQ').value = search; setPill('gF', filter); setPill('gSide', ''); renderGuests(); }
+  go(view);
+}
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-go]'); if (b && !ev.target.closest('dialog')) goTo(b.dataset.go); });
+$('ring').addEventListener('click', () => goTo('expenses|'));
+$('ring').style.cursor = 'pointer';
 
 const pill = id => $(id).querySelector('[aria-checked=true]')?.dataset.v || '';
 function renderExpenses() {

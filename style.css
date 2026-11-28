@@ -297,3 +297,29 @@ fieldset.pays legend{font-weight:800;padding:0 6px}
 .ro .item,.ro .tcard,.ro .tlitem,.ro .ktxt{cursor:default}
 @media (max-width:420px){.tabs button span{font-size:.72rem}.payrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.payrow .pn-l{grid-column:1/2}}
 a.btn{text-decoration:none;color:inherit}a.btn.wa{color:#fff}
+
+/* clickable summary cards + category share chart */
+button.kpi{font:inherit;color:inherit;text-align:start;width:100%;cursor:pointer;transition:transform .15s,border-color .15s}
+button.kpi:hover{border-color:color-mix(in srgb,var(--rose) 40%,var(--line))}
+button.kpi:active{transform:scale(.98)}
+.kpi .chev{margin-inline-start:auto;font-style:normal;color:var(--track2);font-size:1.1rem;line-height:1}
+.catchart{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:24px;align-items:start;margin-top:14px}
+.donut{position:relative;aspect-ratio:1;width:100%;max-width:220px;margin:auto}
+.donut svg{width:100%;height:100%;transform:rotate(-90deg) scaleY(-1)}
+.donut circle{fill:none;stroke-width:15}
+.donut .mid{padding:0 30px}
+.donut .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.donut .mid span{color:var(--muted);font-size:.8rem}.donut .mid b{font-size:clamp(.9rem,4.2vw,1.1rem);font-weight:800;white-space:nowrap}
+.bars.cats{margin:0;gap:6px}
+.bars.cats li{display:block}
+.catrow{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center;text-align:start;font:inherit;color:inherit;background:none;border:0;border-radius:14px;padding:8px 10px;cursor:pointer}
+.catrow:hover{background:var(--track)}
+.cname{display:flex;align-items:center;gap:10px;font-weight:700;min-width:0}
+.cname .dot{flex:none;width:12px;height:12px}
+.vend{display:inline;color:var(--muted);font-weight:500;font-size:.82rem;margin-inline-start:6px}
+.cval{display:flex;align-items:baseline;gap:8px}
+.cval small{color:var(--muted);font-size:.85rem;font-weight:700;min-width:2.6em;text-align:end}
+.catrow .cbar{grid-column:1/-1;height:5px;border-radius:99px;background:var(--track);overflow:hidden;display:flex}
+.catrow .cbar i{display:block;height:100%;border-radius:99px}
+.cpaid{grid-column:1/-1;color:var(--muted);font-size:.78rem}
+@media (max-width:760px){.catchart{grid-template-columns:minmax(0,1fr)}.donut{max-width:200px}}
