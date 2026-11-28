@@ -96,7 +96,7 @@ function renderSummary() {
   if (document.activeElement !== $('sPortions')) $('sPortions').value = port;
   if (document.activeElement !== $('sGift')) $('sGift').value = gift;
 
-  renderCatChart();
+  renderCatChart(); renderEvMoney();
 
   const G = allGuests(), SI = sideInfo(); let q = 0, h = 0, k = 0, m = 0, y = 0, ans = 0; const side = {groom: 0, bride: 0};
   for (const g of G) { q += g.q || 0; h += g.h || 0; k += g.k || 0; if (g.m) m += g.q || 0; if (g.e != null) { ans++; y += g.e; } side[SI.get(g.gid)?.side || 'groom'] += g.q || 0; }
@@ -137,7 +137,7 @@ function renderCatChart() {
 function goTo(to) {
   const [view, filter = '', search = ''] = to.split('|');
   const setPill = (id, v) => $(id) && $(id).querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x.dataset.v === v));
-  if (view === 'expenses') { $('eQ').value = search; setPill('eF', filter); renderExpenses(); }
+  if (view === 'expenses') { const evp = (to.split('|')[3] || '').replace('ev:', ''); $('eQ').value = search; setPill('eF', filter); renderExpEvFilter(); setPill('eEv', evp); renderExpenses(); }
   if (view === 'guests') { const evp = (to.split('|')[3] || '').replace('ev:', ''); $('gQ').value = search; setPill('gF', filter); setPill('gSide', ''); renderEvFilter(); setPill('gEv', evp); renderGuests(); }
   goFrom(view);
 }
@@ -147,15 +147,17 @@ $('ring').style.cursor = 'pointer';
 
 const pill = id => $(id).querySelector('[aria-checked=true]')?.dataset.v || '';
 function renderExpenses() {
-  const q = $('eQ').value.trim().toLowerCase(), f = pill('eF');
+  renderExpEvFilter();
+  const q = $('eQ').value.trim().toLowerCase(), f = pill('eF'), evf = pill('eEv'), multi = !$('eEvWrap').hidden;
   const list = S.expenses.filter(e => {
+    if (evf && expEv(e) !== evf) return false;
     if (q && !`${e.cat} ${e.desc} ${e.notes}`.toLowerCase().includes(q)) return false;
     const ps = payState(e);
     if (f === 'due') return ps.k === 'due'; if (f === 'open') return e.status !== 'נסגר';
     if (f === 'done') return ps.k === 'done'; if (f === 'noprice') return total(e) == null; return true;
   });
   const by = new Map(); for (const e of list) { if (!by.has(e.cat)) by.set(e.cat, []); by.get(e.cat).push(e); }
-  $('eCount').textContent = `${list.length} פריטים · סה״כ ${money(list.reduce((s, e) => s + (total(e) || 0), 0))}`;
+  $('eCount').textContent = `${evf ? expEvName(evf) + ' · ' : ''}${list.length} פריטים · סה״כ ${money(list.reduce((s, e) => s + (total(e) || 0), 0))}`;
   $('eList').innerHTML = [...by].map(([c, arr]) => `<section class="group"><div class="ghead"><h3>${esc(c)}</h3><span class="sumr">${M(arr.reduce((s, e) => s + (total(e) || 0), 0))}<button type="button" class="icon sm" data-xcat="${esc(c)}" aria-label="עריכת הקטגוריה ${esc(c)}">✎</button></span></div><ul class="items">${arr.map(e => {
     const t = total(e), ps = payState(e), pd = paidOf(e), rest = e.status === 'נסגר' && t != null ? t - pd : null, pct = t ? Math.min(100, pd / t * 100) : 0;
     const nextP = (e.pays || []).filter(p => !p.done).sort((a, b) => (a.d || '9').localeCompare(b.d || '9'))[0];
@@ -163,9 +165,10 @@ function renderExpenses() {
       <span class="top"><span class="t">${esc(e.desc || c)}</span><span class="chip ${ps.c}">${esc(ps.l)}</span></span>
       <span class="amt">${t == null ? '<span class="muted">חסר מחיר</span>' : esc(money(t))}</span>
       ${t ? `<span class="prog" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></span>` : ''}
-      <span class="meta">${e.qty > 1 ? `<span>${esc(nf.format(e.qty))} × ${esc(money(e.price))}</span>` : ''}${pd ? `<span>שולם <b>${esc(money(pd))}</b></span>` : ''}${rest > 0 ? `<span>יתרה <b>${esc(money(rest))}</b></span>` : ''}${nextP ? `<span>תשלום הבא <b>${esc(money(nextP.a))}</b>${nextP.day ? ' ביום האירוע' : nextP.d ? ' ב-' + esc(fmtD(nextP.d)) : ''}</span>` : ''}${e.cp ? `<span dir="ltr">${esc(e.cp)}</span>` : ''}${e.notes ? `<span>${esc(e.notes)}</span>` : ''}</span>
+      <span class="meta">${multi && !evf && expEv(e) !== 'wed' ? `<span class="chip c-dep">${esc(expEvName(expEv(e)))}</span>` : ''}${e.qty > 1 ? `<span>${esc(nf.format(e.qty))} × ${esc(money(e.price))}</span>` : ''}${pd ? `<span>שולם <b>${esc(money(pd))}</b></span>` : ''}${rest > 0 ? `<span>יתרה <b>${esc(money(rest))}</b></span>` : ''}${nextP ? `<span>תשלום הבא <b>${esc(money(nextP.a))}</b>${nextP.day ? ' ביום האירוע' : nextP.d ? ' ב-' + esc(fmtD(nextP.d)) : ''}</span>` : ''}${e.cp ? `<span dir="ltr">${esc(e.cp)}</span>` : ''}${e.notes ? `<span>${esc(e.notes)}</span>` : ''}</span>
     </button></li>`;
   }).join('')}</ul></section>`).join('') || '<p class="empty">לא נמצאו הוצאות</p>';
+  syncSel($('eSel'));
 }
 
 const openCats = new Set();
@@ -180,6 +183,7 @@ function renderGuests() {
   renderEvFilter(); if (typeof syncMoreFilters === 'function') syncMoreFilters();
   const q = $('gQ').value.trim().toLowerCase(), f = pill('gF'), cur = pill('gSide'), evf = pill('gEv'), SI = sideInfo();
   $('gSide').innerHTML = [['', 'שני הצדדים'], ['groom', 'צד החתן'], ['bride', 'צד הכלה']].map(([v, l]) => `<button type="button" role="radio" data-v="${v}" aria-checked="${v === cur}">${esc(v ? sideShort(v) === 'החתן' || sideShort(v) === 'הכלה' ? l : l + ' · ' + sideShort(v) : l)}</button>`).join('');
+  syncSel($('gSel'));
   let n = 0, ppl = 0; const filtering = q || f || evf;
   const html = (cur ? [cur] : ['groom', 'bride']).map(sd => {
     let sp = 0;
@@ -397,6 +401,7 @@ function openE(id) {
   $('fStatus').value = e.status === 'נסגר' ? 'נסגר' : 'טרם נסגר'; $('fPaid').value = e.paid || ''; $('fNotes').value = e.notes || '';
   $('fCn').value = e.cn || ''; $('fCp').value = e.cp || '';
   editPays = (e.pays || []).map(p => ({...p})); renderPays();
+  editExpEv = editE ? expEv(e) : (pill('eEv') || 'wed'); renderExpEvChips();
   $('eDel').hidden = !editE; $('eDel').textContent = 'מחיקה'; $('eDel').dataset.sure = '';
   calcLine(); $('eDlg').showModal();
 }
@@ -404,7 +409,7 @@ function openE(id) {
 $('eForm').addEventListener('submit', async ev => {
   ev.preventDefault();
   const base = editE || {id: 'e' + Date.now().toString(36), order: Math.max(0, ...S.expenses.map(x => x.order || 0)) + 1};
-  const e = {...base, cat: $('fCat').value.trim() || 'כללי', desc: $('fDesc').value.trim(), price: num($('fPrice').value), qty: num($('fQty').value), status: $('fStatus').value, notes: $('fNotes').value.trim(), cn: $('fCn').value.trim(), cp: $('fCp').value.trim()};
+  const e = {...base, cat: $('fCat').value.trim() || 'כללי', desc: $('fDesc').value.trim(), price: num($('fPrice').value), qty: num($('fQty').value), status: $('fStatus').value, notes: $('fNotes').value.trim(), cn: $('fCn').value.trim(), cp: $('fCp').value.trim(), ev: editExpEv};
   readPays(); e.pays = editPays.filter(p => p.a > 0 || p.d); e.paid = e.pays.length ? paidOf(e) : (num($('fPaid').value) || 0);
   $('eDlg').close();
   const i = S.expenses.findIndex(x => x.id === e.id); i >= 0 ? S.expenses[i] = e : S.expenses.push(e); renderAll();
@@ -523,7 +528,7 @@ $('gAdd').addEventListener('click', () => openG(null, null));
 $('fab').addEventListener('click', () => (FAB[current] || (() => {}))());
 $('eQ').addEventListener('input', renderExpenses);
 $('gQ').addEventListener('input', renderGuests);
-for (const [id, fn] of [['eF', renderExpenses], ['gF', renderGuests], ['gSide', renderGuests], ['gEv', renderGuests]]) {
+for (const [id, fn] of [['eF', renderExpenses], ['eEv', renderExpenses], ['gF', renderGuests], ['gSide', renderGuests], ['gEv', renderGuests]]) {
   $(id).addEventListener('click', ev => {
     const b = ev.target.closest('[role=radio]'); if (!b) return;
     $(id).querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === b)); fn();
@@ -898,8 +903,8 @@ function exportXlsx() {
   if (!window.XLSX) { note('רכיב האקסל לא נטען. נסו שוב כשיש קליטה'); return; }
   const SI = sideInfo(), so = seatOf(), wb = XLSX.utils.book_new();
   const sheet = (name, rows, widths) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = widths.map(w => ({wch: w})); XLSX.utils.book_append_sheet(wb, ws, name); };
-  sheet('רשימת הוצאות', [['קטגוריה', 'תיאור', 'מחיר ליחידה', 'כמות', 'סטטוס', 'שולם', 'סה"כ', 'יתרת תשלום', 'הערות', 'איש קשר', 'טלפון'],
-    ...S.expenses.map(e => { const t = total(e), pd = paidOf(e); return [e.cat, e.desc, e.price, e.qty, e.status, pd, t, e.status === 'נסגר' && t != null ? t - pd : null, e.notes, e.cn || '', e.cp || '']; })], [14, 24, 12, 8, 10, 10, 10, 12, 30, 14, 14]);
+  sheet('רשימת הוצאות', [['קטגוריה', 'תיאור', 'מחיר ליחידה', 'כמות', 'סטטוס', 'שולם', 'סה"כ', 'יתרת תשלום', 'הערות', 'איש קשר', 'טלפון', 'אירוע'],
+    ...S.expenses.map(e => { const t = total(e), pd = paidOf(e); return [e.cat, e.desc, e.price, e.qty, e.status, pd, t, e.status === 'נסגר' && t != null ? t - pd : null, e.notes, e.cn || '', e.cp || '', expEvName(expEv(e))]; })], [14, 24, 12, 8, 10, 10, 10, 12, 30, 14, 14, 12]);
   sheet('תשלומים', [['ספק', 'קטגוריה', 'סכום', 'תאריך', 'שולם', 'ביום האירוע', 'הערה'],
     ...S.expenses.flatMap(e => (e.pays || []).map(p => [e.desc || e.cat, e.cat, p.a, p.d, p.done ? 'כן' : 'לא', p.day ? 'כן' : '', p.n || '']))], [22, 14, 10, 12, 8, 12, 24]);
   const gRows = [['שם', 'קטגוריה', 'מספר טלפון', 'כמות', 'צפויים להגיע', 'חינה', 'ילדים', 'התלבטות', 'מתנה', 'שולחן', 'אירועים', 'הערה מהאורח']];
@@ -1257,6 +1262,32 @@ function eventsOf() {
 // which events a guest is invited to; old records (no `ev`) = wedding, plus henna when the henna count is set
 const evOf = x => Array.isArray(x.ev) ? x.ev : ['wed', ...(x.h > 0 ? ['henna'] : [])];
 const evCount = (x, id) => id === 'henna' && !Array.isArray(x.ev) ? (x.h || 0) : (evOf(x).includes(id) ? (x.q || 0) : 0);
+// which event an expense belongs to; old records = wedding, 'gen' = general (not tied to one event)
+const expEv = e => e.ev === 'gen' ? 'gen' : (e.ev && eventsOf().some(x => x.id === e.ev) ? e.ev : 'wed');
+const expEvName = id => id === 'gen' ? 'כללי' : evName(id);
+function expEvList() { return [...eventsOf().map(e => [e.id, e.n]), ['gen', 'כללי']]; }
+function renderExpEvFilter() {
+  const evs = eventsOf(), cur = pill('eEv'), used = new Set(S.expenses.map(expEv));
+  $('eEvWrap').hidden = evs.length < 2 && !used.has('gen');
+  $('eEv').innerHTML = [['', 'כל האירועים'], ...expEvList().filter(([id]) => id !== 'gen' || used.has('gen'))].map(([v, l]) => `<button type="button" role="radio" data-v="${esc(v)}" aria-checked="${v === cur}">${esc(l)}</button>`).join('');
+}
+let editExpEv = 'wed';
+function renderExpEvChips() {
+  $('fEvWrap').hidden = eventsOf().length < 2 && editExpEv !== 'gen';
+  $('fEv').innerHTML = expEvList().map(([id, n]) => `<button type="button" class="evchip" role="radio" aria-checked="${editExpEv === id}" data-ev="${esc(id)}">${editExpEv === id ? '✓ ' : ''}${esc(n)}</button>`).join('');
+}
+$('fEv').addEventListener('click', ev => { const b = ev.target.closest('[data-ev]'); if (!b) return; editExpEv = b.dataset.ev; renderExpEvChips(); });
+function renderEvMoney() {
+  const evs = expEvList().filter(([id]) => id !== 'gen' || S.expenses.some(e => expEv(e) === 'gen'));
+  if (evs.length < 2) { $('evMoney').innerHTML = ''; return; }
+  const rows = evs.map(([id, n]) => {
+    const l = S.expenses.filter(e => expEv(e) === id); let all = 0, paid = 0, due = 0;
+    for (const e of l) { const t = total(e) || 0, pd = paidOf(e); all += t; paid += pd; if (e.status === 'נסגר') due += Math.max(0, t - pd); }
+    return {id, n, all, paid, due, c: l.length};
+  });
+  const max = Math.max(1, ...rows.map(r => r.all));
+  $('evMoney').innerHTML = `<h3 class="evmh">לפי אירוע</h3><ul class="evm">${rows.map(r => `<li><button type="button" class="evmrow" data-go="expenses|||ev:${esc(r.id)}"><span class="evmn"><b>${esc(r.n)}</b><small>${r.c} פריטים${r.due ? ' · נשאר לשלם ' + esc(money(r.due)) : ''}</small></span><span class="num">${esc(money(r.all))}</span><span class="rbar sm"><i style="width:${(r.all / max * 100).toFixed(1)}%"></i></span></button></li>`).join('')}</ul>`;
+}
 const evName = id => eventsOf().find(e => e.id === id)?.n || id;
 function renderEvFilter() {
   const evs = eventsOf(), cur = pill('gEv');
@@ -1636,6 +1667,42 @@ $('qRes').addEventListener('click', ev => {
   else if (b.dataset.qt) openTable(b.dataset.qt);
 });
 $('qOpen').addEventListener('click', openSearch);
+
+/* ---------- clear filter dropdowns (built from the pill groups, which keep the state) ---------- */
+function syncSel(box) {
+  const parts = box.dataset.src.split(',').map(x => x.split(':'));
+  if (!box.dataset.built) {
+    box.innerHTML = parts.map(([id, l]) => `<label class="fs" data-for="${id}"><span>${l}</span><select data-src="${id}" aria-label="${l}"></select></label>`).join('') + '<button type="button" class="fclear" hidden>ניקוי</button>';
+    box.dataset.built = '1';
+    box.addEventListener('change', ev => {
+      const sel = ev.target.closest('select'); if (!sel) return;
+      const b = $(sel.dataset.src).querySelector(`[role=radio][data-v="${CSS.escape(sel.value)}"]`); if (b) b.click();
+    });
+    box.querySelector('.fclear').addEventListener('click', () => {
+      parts.forEach(([id]) => { const b = $(id).querySelector('[role=radio][data-v=""]'); if (b) $(id).querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === b)); });
+      (box.id === 'gSel' ? renderGuests : renderExpenses)();
+    });
+  }
+  let active = 0;
+  for (const [id] of parts) {
+    const src = $(id), wrap = src.closest('.pillsrc[hidden]'), lab = box.querySelector(`[data-for="${id}"]`), sel = lab.querySelector('select');
+    lab.hidden = !!wrap;
+    const SHORT = {'שני הצדדים': 'שניהם', 'כל האירועים': 'הכל', 'כולם': 'הכל'};
+    const opts = [...src.querySelectorAll('[role=radio]')].map(b => [b.dataset.v, id === 'gSide' && b.dataset.v ? 'צד ' + sideShort(b.dataset.v) : (SHORT[b.textContent.trim()] || b.textContent.trim())]);
+    const html = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+    if (sel.dataset.h !== html) { sel.innerHTML = html; sel.dataset.h = html; }
+    const cur = src.querySelector('[aria-checked=true]')?.dataset.v || ''; sel.value = cur;
+    lab.classList.toggle('on', !!cur); if (cur && !lab.hidden) active++;
+  }
+  box.querySelector('.fclear').hidden = !active;
+  box.style.setProperty('--n', [...box.querySelectorAll('.fs')].filter(l => !l.hidden).length);
+}
+document.querySelectorAll('.swipehint').forEach(p => {
+  let seen = false; try { seen = localStorage.getItem('wp-tip-swipe') === '1'; } catch (e) {}
+  if (seen || matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+  p.hidden = false; p.insertAdjacentHTML('beforeend', ' <button type="button" class="tipx" aria-label="הסתרת הטיפ">הבנתי</button>');
+  p.querySelector('.tipx').addEventListener('click', () => { document.querySelectorAll('.swipehint').forEach(x => x.hidden = true); try { localStorage.setItem('wp-tip-swipe', '1'); } catch (e) {} });
+});
 
 /* ---------- start ---------- */
 const screen = n => { for (const x of ['login', 'setup', 'onboard', 'app', 'reset', 'rsvp']) $(x).hidden = x !== n; };

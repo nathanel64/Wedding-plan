@@ -166,6 +166,7 @@
         </div>
         <div class="hero-side">
           <div class="kpis" id="figs"></div>
+          <div id="evMoney"></div>
           <div class="legend" aria-hidden="true">
             <span><i style="background:linear-gradient(135deg,#e9c27a,#c8922e)"></i>שולם</span>
             <span><i style="background:linear-gradient(135deg,#e26d92,#b23a60)"></i>נסגר, נשאר לשלם</span>
@@ -210,16 +211,18 @@
       </div>
       <div class="filters">
         <label class="search"><span class="sr">חיפוש הוצאה</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="eQ" placeholder="חיפוש ספק, פריט או הערה"></label>
-        <div class="pills" role="radiogroup" aria-label="סינון לפי מצב" id="eF">
+        <div class="fsel" id="eSel" data-src="eF:מצב,eEv:אירוע"></div>
+        <div class="pills pillsrc" role="radiogroup" aria-label="סינון לפי מצב" id="eF">
           <button role="radio" data-v="" aria-checked="true">הכל</button>
           <button role="radio" data-v="due" aria-checked="false">נשאר לשלם</button>
           <button role="radio" data-v="open" aria-checked="false">טרם נסגר</button>
           <button role="radio" data-v="done" aria-checked="false">שולם</button>
           <button role="radio" data-v="noprice" aria-checked="false">חסר מחיר</button>
         </div>
+        <div id="eEvWrap" class="pillsrc" hidden><div class="pills evpills" role="radiogroup" aria-label="אירוע" id="eEv"></div></div>
       </div>
       <div class="countrow"><p class="count" id="eCount" aria-live="polite"></p><div class="viewtgl" role="radiogroup" aria-label="תצוגה"><button type="button" role="radio" data-view="cards">כרטיסים</button><button type="button" role="radio" data-view="rows">שורות</button></div></div>
-      <p class="muted sm swipehint">טיפ: בטלפון, החלקה של הוצאה שמאלה מוחקת אותה, וימינה מסמנת אותה כשולמה.</p>
+      <p class="muted sm swipehint" hidden>טיפ: בטלפון, החלקה של הוצאה שמאלה מוחקת אותה, וימינה מסמנת אותה כשולמה.</p>
       <div id="eList"></div>
     </section>
 
@@ -231,9 +234,10 @@
       </div>
       <div class="filters">
         <label class="search"><span class="sr">חיפוש מוזמן</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="gQ" placeholder="חיפוש שם או טלפון"></label>
-        <div class="seg three" role="radiogroup" aria-label="צד" id="gSide"></div>
-        <div id="gEvWrap" hidden><div class="pills evpills" role="radiogroup" aria-label="אירוע" id="gEv"></div></div>
-        <div class="pills" role="radiogroup" aria-label="סינון" id="gF">
+        <div class="fsel" id="gSel" data-src="gSide:צד,gEv:אירוע,gF:מצב"></div>
+        <div class="seg three pillsrc" role="radiogroup" aria-label="צד" id="gSide"></div>
+        <div id="gEvWrap" class="pillsrc" hidden><div class="pills evpills" role="radiogroup" aria-label="אירוע" id="gEv"></div></div>
+        <div class="pills pillsrc" role="radiogroup" aria-label="סינון" id="gF">
           <button role="radio" data-v="" aria-checked="true">כולם</button>
           <button role="radio" data-v="nores" aria-checked="false">טרם ענו</button>
           <button role="radio" data-v="yes" aria-checked="false">אישרו</button>
@@ -249,7 +253,7 @@
         </div>
       </div>
       <div class="countrow"><p class="count" id="gCount" aria-live="polite"></p><div class="viewtgl" role="radiogroup" aria-label="תצוגה"><button type="button" role="radio" data-view="cards">כרטיסים</button><button type="button" role="radio" data-view="rows">שורות</button></div></div>
-      <p class="muted sm swipehint">טיפ: בטלפון, החלקה של מוזמן שמאלה מוחקת אותו. אפשר לבטל מיד אחרי.</p>
+      <p class="muted sm swipehint" hidden>טיפ: בטלפון, החלקה של מוזמן שמאלה מוחקת אותו. אפשר לבטל מיד אחרי.</p>
       <div id="gList"></div>
     </section>
 
@@ -427,6 +431,7 @@
       <label>תיאור / ספק<input id="fDesc"></label>
     </div>
     <datalist id="catList"></datalist>
+    <fieldset class="bare" id="fEvWrap"><legend>שייך לאירוע</legend><div class="evchips" id="fEv" role="radiogroup" aria-label="אירוע"></div></fieldset>
     <div class="row2">
       <label>מחיר ליחידה ₪<input type="number" id="fPrice" min="0" step="any" inputmode="decimal"></label>
       <label>כמות<input type="number" id="fQty" min="0" step="any" inputmode="decimal"></label>
