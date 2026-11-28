@@ -175,6 +175,8 @@
           <button role="radio" data-v="yes" aria-checked="false">אישרו</button>
           <button role="radio" data-v="nores" aria-checked="false">טרם ענו</button>
           <button role="radio" data-v="no" aria-checked="false">לא מגיעים</button>
+          <button role="radio" data-v="gift" aria-checked="false">נתנו מתנה</button>
+          <button role="radio" data-v="nogift" aria-checked="false">בלי מתנה רשומה</button>
         </div>
       </div>
       <p class="count" id="gCount" aria-live="polite"></p>
@@ -226,7 +228,10 @@
     <fieldset class="bare"><legend>צד</legend><div class="seg" role="radiogroup" aria-label="צד" id="hSide"></div></fieldset>
     <label>קטגוריה<select id="hCat"></select></label>
     <label id="hNewWrap" hidden>שם הקטגוריה החדשה<input id="hCatNew" placeholder="למשל: חברים מהצבא"></label>
-    <label>אישרו הגעה (כמה)<input type="number" id="hE" min="0" step="1" inputmode="numeric" placeholder="ריק = טרם ענו"></label>
+    <div class="row2">
+      <label>אישרו הגעה (כמה)<input type="number" id="hE" min="0" step="1" inputmode="numeric" placeholder="ריק = טרם ענו"></label>
+      <label>מתנה ₪<input type="number" id="hG" min="0" step="any" inputmode="decimal" placeholder="ריק = טרם נרשם"></label>
+    </div>
     <div class="row2">
       <label>מתוכם לחינה<input type="number" id="hH" min="0" step="1" inputmode="numeric"></label>
       <label>מתוכם ילדים<input type="number" id="hK" min="0" step="1" inputmode="numeric"></label>

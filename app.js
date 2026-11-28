@@ -77,8 +77,13 @@ function renderSummary() {
     kpi('עלות למנה', M(port ? T.all / port : 0), `לפי ${port} מנות`) +
     (T.noprice ? kpi('פריטים בלי מחיר', `<span class="num">${T.noprice}</span>`, 'לא נכללים בסכום') : '');
   const gifts = gift * port, bal = gifts - T.all;
+  let rec = 0, givers = 0, gp = 0;
+  for (const g of S.groups) for (const x of g.guests) if (x.g > 0) { rec += x.g; givers++; gp += x.q || 0; }
+  const act = rec - T.all;
   $('balFigs').innerHTML = kpi('מתנות צפויות', M(gifts), `${port} × ${money(gift)}`) +
-    kpi(bal >= 0 ? 'רווח צפוי' : 'הפסד צפוי', M(Math.abs(bal)), 'מתנות פחות הוצאות', '', bal >= 0 ? 'pos' : 'neg', true);
+    kpi(bal >= 0 ? 'רווח צפוי' : 'הפסד צפוי', M(Math.abs(bal)), 'מתנות צפויות פחות הוצאות', '', bal >= 0 ? 'pos' : 'neg', true) +
+    (rec ? kpi('מתנות שהתקבלו', M(rec), `${givers} רשומות · ממוצע ${money(gp ? rec / gp : 0)} לאיש`, '#c8922e') +
+      kpi(act >= 0 ? 'רווח בפועל' : 'חסר לכיסוי', M(Math.abs(act)), 'מתנות שהתקבלו פחות הוצאות', '', act >= 0 ? 'pos' : 'neg') : '');
   if (document.activeElement !== $('sPortions')) $('sPortions').value = port;
   if (document.activeElement !== $('sGift')) $('sGift').value = gift;
 
@@ -123,7 +128,7 @@ const openCats = new Set();
 function guestRow(g, x) {
   return `<li><button class="item" data-gid="${esc(g.id)}" data-h="${esc(x.id)}" aria-label="עריכת ${esc(x.n)}">
       <span class="person"><span class="av" style="background:${colorOf(x.n)}" aria-hidden="true">${esc(initials(x.n))}</span><span><span class="t">${esc(x.n)}</span><small>${esc(x.q)} ${x.q === 1 ? 'איש' : 'אנשים'}${x.ph ? ' · <span dir="ltr">' + esc(x.ph) + '</span>' : ''}</small></span></span>
-      ${(x.h || x.k || x.m || x.e != null) ? `<span class="meta">${x.e != null ? `<span class="chip ${x.e > 0 ? 'c-done' : 'c-due'}">${x.e > 0 ? 'אישרו ' + esc(x.e) : 'לא מגיעים'}</span>` : ''}${x.h ? `<span class="chip c-dep">חינה ${esc(x.h)}</span>` : ''}${x.k ? `<span class="chip c-open">ילדים ${esc(x.k)}</span>` : ''}${x.m ? '<span class="chip c-rose">בהתלבטות</span>' : ''}</span>` : ''}
+      ${(x.h || x.k || x.m || x.e != null || x.g > 0) ? `<span class="meta">${x.g > 0 ? `<span class="chip c-gift">מתנה ${esc(money(x.g))}</span>` : ''}${x.e != null ? `<span class="chip ${x.e > 0 ? 'c-done' : 'c-due'}">${x.e > 0 ? 'אישרו ' + esc(x.e) : 'לא מגיעים'}</span>` : ''}${x.h ? `<span class="chip c-dep">חינה ${esc(x.h)}</span>` : ''}${x.k ? `<span class="chip c-open">ילדים ${esc(x.k)}</span>` : ''}${x.m ? '<span class="chip c-rose">בהתלבטות</span>' : ''}</span>` : ''}
     </button></li>`;
 }
 function renderGuests() {
@@ -136,11 +141,12 @@ function renderGuests() {
       const arr = g.guests.filter(x => {
         if (q && !`${x.n} ${x.ph}`.toLowerCase().includes(q)) return false;
         if (f === 'maybe') return x.m; if (f === 'henna') return x.h > 0; if (f === 'kids') return x.k > 0;
-        if (f === 'yes') return x.e > 0; if (f === 'no') return x.e === 0; if (f === 'nores') return x.e == null; return true;
+        if (f === 'yes') return x.e > 0; if (f === 'no') return x.e === 0; if (f === 'nores') return x.e == null;
+        if (f === 'gift') return x.g > 0; if (f === 'nogift') return !(x.g > 0); return true;
       });
       if (!arr.length && filtering) return '';
-      const p = arr.reduce((s, x) => s + (x.q || 0), 0); n += arr.length; ppl += p; sp += p;
-      return `<details class="group" data-g="${esc(g.id)}" ${filtering || openCats.has(g.id) ? 'open' : ''}><summary><span class="l">${esc(SI.get(g.id).label)}</span><span class="sumr"><span class="num">${p} אנשים</span><button type="button" class="icon sm" data-cat="${esc(g.id)}" aria-label="עריכת הקטגוריה ${esc(SI.get(g.id).label)}">✎</button></span></summary><ul class="items">${arr.map(x => guestRow(g, x)).join('') || `<li class="empty">אין עדיין מוזמנים בקטגוריה. <button type="button" class="link" data-addin="${esc(g.id)}">הוספת מוזמן</button></li>`}</ul></details>`;
+      const p = arr.reduce((s, x) => s + (x.q || 0), 0), gs = arr.reduce((s, x) => s + (x.g || 0), 0); n += arr.length; ppl += p; sp += p;
+      return `<details class="group" data-g="${esc(g.id)}" ${filtering || openCats.has(g.id) ? 'open' : ''}><summary><span class="l">${esc(SI.get(g.id).label)}</span><span class="sumr"><span class="num">${p} אנשים${gs ? ` · ${esc(money(gs))}` : ''}</span><button type="button" class="icon sm" data-cat="${esc(g.id)}" aria-label="עריכת הקטגוריה ${esc(SI.get(g.id).label)}">✎</button></span></summary><ul class="items">${arr.map(x => guestRow(g, x)).join('') || `<li class="empty">אין עדיין מוזמנים בקטגוריה. <button type="button" class="link" data-addin="${esc(g.id)}">הוספת מוזמן</button></li>`}</ul></details>`;
     }).join('');
     return `<section class="side" aria-label="${esc(sideName(sd))}"><div class="side-h"><h2><span class="sdot ${sd}"></span>${esc(sideName(sd))}</h2><span class="num muted">${sp} אנשים</span></div>
       ${cats || (filtering ? '<p class="empty">אין תוצאות בצד הזה</p>' : '<p class="empty">עדיין אין קטגוריות בצד הזה</p>')}
@@ -232,14 +238,14 @@ async function parseExcel(file) {
   for (const name of gSheets) {
     const maybeSheet = name.trim().startsWith('בסימן שאלה');
     const rows = sheetRows(wb.Sheets[name]), h = findHeader(rows, ['שם', 'קטגוריה']); if (!h) continue;
-    const c = {n: h.col('שם'), cat: h.col('קטגוריה'), ph: h.col('מספר טלפון') >= 0 ? h.col('מספר טלפון') : h.col('טלפון'), q: h.col('כמות'), e: h.col('צפויים להגיע'), hn: h.col('חינה'), k: h.col('ילדים'), m: h.col('התלבטות')};
+    const c = {n: h.col('שם'), cat: h.col('קטגוריה'), ph: h.col('מספר טלפון') >= 0 ? h.col('מספר טלפון') : h.col('טלפון'), q: h.col('כמות'), e: h.col('צפויים להגיע'), hn: h.col('חינה'), k: h.col('ילדים'), m: h.col('התלבטות'), gf: h.col('מתנה')};
     const g = (r, k) => c[k] >= 0 ? r[c[k]] : null;
     for (const r of rows.slice(h.i + 1)) {
       const n = str(g(r || [], 'n')); if (!n) continue;
       const cat = str(g(r, 'cat')) || 'ללא קטגוריה', key = n + '|' + cat;
       if (maybeSheet && seen.has(key)) {if (true) { const x = cats.get(cat).find(x => x.n === n); if (x) x.m = true; } continue; }
       seen.add(key);
-      addGuest(cat, {n, ph: str(g(r, 'ph')), q: nz(g(r, 'q')) ?? 1, e: nz(g(r, 'e')), h: nz(g(r, 'hn')) || 0, k: nz(g(r, 'k')) || 0, m: maybeSheet || !!str(g(r, 'm'))});
+      addGuest(cat, {n, ph: str(g(r, 'ph')), q: nz(g(r, 'q')) ?? 1, e: nz(g(r, 'e')), h: nz(g(r, 'hn')) || 0, k: nz(g(r, 'k')) || 0, g: nz(g(r, 'gf')), m: maybeSheet || !!str(g(r, 'm'))});
     }
   }
   [...cats].forEach(([name, guests], i) => out.groups.push({id: 'gc' + String(i).padStart(2, '0'), name, order: i, guests: guests.map((x, j) => ({id: `g${i}_${j}`, ...x}))}));
@@ -301,7 +307,7 @@ function openG(gid, hid) {
   gSideSel = SI.get(x.gid)?.side || pill('gSide') || 'groom';
   $('hSide').innerHTML = ['groom', 'bride'].map(v => `<button type="button" role="radio" data-v="${v}">${v === 'groom' ? 'צד החתן' : 'צד הכלה'}${S.settings[v] ? ' · ' + esc(S.settings[v]) : ''}</button>`).join('');
   setSeg('hSide', gSideSel); fillCatSelect(gSideSel, x.gid); $('hCatNew').value = '';
-  $('hName').value = x.n; $('hPh').value = x.ph || ''; $('hQ').value = x.q ?? 1; $('hE').value = x.e ?? ''; $('hH').value = x.h || ''; $('hK').value = x.k || ''; $('hM').checked = !!x.m;
+  $('hName').value = x.n; $('hPh').value = x.ph || ''; $('hQ').value = x.q ?? 1; $('hE').value = x.e ?? ''; $('hG').value = x.g ?? ''; $('hH').value = x.h || ''; $('hK').value = x.k || ''; $('hM').checked = !!x.m;
   $('gDel').hidden = !editG; $('gDel').textContent = 'מחיקה'; $('gDel').dataset.sure = '';
   $('gDlg').showModal();
 }
@@ -320,7 +326,7 @@ $('gForm').addEventListener('submit', async ev => {
     const SI = sideInfo(); to = S.groups.find(g => SI.get(g.id).side === gSideSel && SI.get(g.id).label === nm) || newGroup(nm, gSideSel);
   } else to = S.groups.find(g => g.id === $('hCat').value);
   if (!to) return;
-  const x = {id: editG?.id || 'h' + Date.now().toString(36), n: $('hName').value.trim(), ph: $('hPh').value.trim(), q: num($('hQ').value) ?? 1, e: num($('hE').value), h: num($('hH').value) || 0, k: num($('hK').value) || 0, m: $('hM').checked};
+  const x = {id: editG?.id || 'h' + Date.now().toString(36), n: $('hName').value.trim(), ph: $('hPh').value.trim(), q: num($('hQ').value) ?? 1, e: num($('hE').value), g: num($('hG').value), h: num($('hH').value) || 0, k: num($('hK').value) || 0, m: $('hM').checked};
   $('gDlg').close();
   const from = editG ? S.groups.find(g => g.id === editG.gid) : null;
   if (from && from !== to) { from.guests = from.guests.filter(y => y.id !== x.id); to.guests = [...to.guests, x]; }

@@ -218,3 +218,4 @@ h1.wm{font-size:clamp(2.2rem,8vw,2.8rem)}
 .logo-lg{display:block;margin:0 auto;width:96px;height:72px}
 .brand img{flex:none}
 .brand small{display:block}
+.c-gift{background:linear-gradient(135deg,var(--goldSoft),var(--roseSoft));color:var(--gold)}
