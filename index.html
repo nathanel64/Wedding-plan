@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbf7f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141016" media="(prefers-color-scheme: dark)">
+<title>מתכננים חתונה · מעקב הוצאות ומוזמנים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='26' cy='36' r='16' fill='none' stroke='%23d4a24c' stroke-width='6'/%3E%3Ccircle cx='40' cy='30' r='16' fill='none' stroke='%23c2456b' stroke-width='6'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">דילוג לתוכן</a>
+<div class="glow" aria-hidden="true"></div>
+
+<!-- login / signup -->
+<section id="login" class="center" hidden>
+  <form class="card auth" id="loginForm" novalidate>
+    <div class="rings" aria-hidden="true"><i></i><i></i></div>
+    <h1>מתכננים חתונה</h1>
+    <p class="muted">כל ההוצאות, התשלומים והמוזמנים במקום אחד</p>
+    <div class="seg" role="tablist" aria-label="כניסה או הרשמה">
+      <button type="button" role="tab" id="mLogin" aria-selected="true">התחברות</button>
+      <button type="button" role="tab" id="mSignup" aria-selected="false">הרשמה</button>
+    </div>
+    <label>אימייל<input type="email" id="lEmail" autocomplete="email" required></label>
+    <label>סיסמה<input type="password" id="lPass" autocomplete="current-password" minlength="6" required></label>
+    <label id="lPass2Wrap" hidden>אימות סיסמה<input type="password" id="lPass2" autocomplete="new-password" minlength="6"></label>
+    <button class="btn pri wide" type="submit" id="lSubmit">כניסה</button>
+    <p class="err" id="lErr" role="alert"></p>
+  </form>
+</section>
+
+<!-- onboarding / profile -->
+<section id="onboard" class="center" hidden>
+  <form class="card auth wide-card" id="obForm">
+    <div class="rings" aria-hidden="true"><i></i><i></i></div>
+    <h1 id="obTitle">ברוכים הבאים!</h1>
+    <p class="muted" id="obSub">כמה פרטים קטנים ואתם בפנים</p>
+    <div class="row2">
+      <label>שם החתן<input id="oGroom" autocomplete="off" required></label>
+      <label>שם הכלה<input id="oBride" autocomplete="off" required></label>
+    </div>
+    <label>תאריך החתונה<input type="date" id="oDate"></label>
+    <div class="row2">
+      <label>מספר מנות משוער<input type="number" id="oPortions" inputmode="numeric" min="0" step="1" placeholder="למשל 500"></label>
+      <label>מתנה ממוצעת לאורח ₪<input type="number" id="oGift" inputmode="numeric" min="0" step="10" placeholder="למשל 450"></label>
+    </div>
+    <fieldset class="import">
+      <legend>יש לכם כבר קובץ אקסל?</legend>
+      <p class="muted sm">אפשר להעלות אותו ולהתחיל עם כל ההוצאות והמוזמנים. הקובץ צריך לכלול גיליון "רשימת הוצאות" ו/או "מוזמנים".</p>
+      <label class="file"><input type="file" id="oFile" accept=".xlsx,.xlsm,.xls"><span id="oFileName">בחירת קובץ אקסל</span></label>
+      <p class="sm" id="oFileInfo" aria-live="polite"></p>
+    </fieldset>
+    <button class="btn pri wide" type="submit" id="obSubmit">יוצאים לדרך</button>
+    <button class="btn ghost wide" type="button" id="obBack" hidden>חזרה</button>
+    <p class="err" id="obErr" role="alert"></p>
+  </form>
+</section>
+
+<section id="setup" class="center" hidden>
+  <div class="card auth">
+    <h1>כמעט מוכן</h1>
+    <p>צריך למלא את פרטי Supabase בקובץ <code>config.js</code>. ההוראות בקובץ README.</p>
+  </div>
+</section>
+
+<!-- app -->
+<div id="app" hidden>
+  <header class="bar">
+    <div class="brand"><span class="rings sm" aria-hidden="true"><i></i><i></i></span><span><b id="couple">החתונה שלנו</b><small id="countdown"></small></span></div>
+    <div class="tools-top">
+      <button class="icon" id="fsDown" aria-label="הקטנת טקסט">א−</button>
+      <button class="icon" id="fsUp" aria-label="הגדלת טקסט">א+</button>
+      <button class="icon" id="profile" aria-label="פרטי החתונה וייבוא"><svg><use href="#i-gear"/></svg></button>
+      <button class="icon" id="logout" aria-label="יציאה"><svg><use href="#i-out"/></svg></button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <p class="toast" id="note" role="status" aria-live="polite"></p>
+
+    <!-- summary -->
+    <section id="summary" role="tabpanel" aria-labelledby="t-summary">
+      <div class="hero card">
+        <div class="ring" id="ring" role="img">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <defs>
+              <linearGradient id="gPaid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9c27a"/><stop offset="1" stop-color="#c8922e"/></linearGradient>
+              <linearGradient id="gDue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e26d92"/><stop offset="1" stop-color="#b23a60"/></linearGradient>
+            </defs>
+            <circle cx="60" cy="60" r="50" class="track"/>
+            <circle cx="60" cy="60" r="50" class="arc open" id="aOpen" pathLength="100" stroke-dasharray="0 100"/>
+            <circle cx="60" cy="60" r="50" class="arc" id="aDue" stroke="url(#gDue)" pathLength="100" stroke-dasharray="0 100"/>
+            <circle cx="60" cy="60" r="50" class="arc" id="aPaid" stroke="url(#gPaid)" pathLength="100" stroke-dasharray="0 100"/>
+          </svg>
+          <div class="mid"><span>סה״כ מתוכנן</span><b id="mTotal">—</b><em id="mPct"></em></div>
+        </div>
+        <div class="hero-side">
+          <h1 class="title">איפה אנחנו עומדים</h1>
+          <div class="kpis" id="figs"></div>
+          <div class="legend" aria-hidden="true">
+            <span><i style="background:linear-gradient(135deg,#e9c27a,#c8922e)"></i>שולם</span>
+            <span><i style="background:linear-gradient(135deg,#e26d92,#b23a60)"></i>נסגר, נשאר לשלם</span>
+            <span><i style="background:var(--track2)"></i>טרם נסגר</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <section class="card" aria-labelledby="h-bal">
+          <h2 id="h-bal">מתנות מול הוצאות</h2>
+          <p class="muted sm">לפי מספר המנות וגובה מתנה ממוצעת</p>
+          <form class="settings" id="setForm">
+            <label>מנות<input type="number" inputmode="numeric" id="sPortions" min="1" step="1"></label>
+            <label>מתנה ממוצעת ₪<input type="number" inputmode="numeric" id="sGift" min="0" step="10"></label>
+            <button class="btn pri" type="submit">עדכון</button>
+          </form>
+          <div class="kpis two" id="balFigs"></div>
+        </section>
+        <section class="card" aria-labelledby="h-gs">
+          <h2 id="h-gs">מוזמנים בקצרה</h2>
+          <p class="muted sm" id="gsSub"></p>
+          <div class="kpis two" id="guestFigs"></div>
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="h-cat">
+        <h2 id="h-cat">לאן הולך הכסף</h2>
+        <p class="muted sm">לכל קטגוריה, כמה מתוכנן וכמה כבר שולם</p>
+        <ul class="bars" id="catBars"></ul>
+      </section>
+    </section>
+
+    <!-- expenses -->
+    <section id="expenses" role="tabpanel" aria-labelledby="t-expenses" hidden>
+      <div class="head">
+        <h1 class="title">הוצאות</h1>
+        <button class="btn pri" id="eAdd"><svg><use href="#i-plus"/></svg>הוצאה חדשה</button>
+      </div>
+      <div class="filters">
+        <label class="search"><span class="sr">חיפוש הוצאה</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="eQ" placeholder="חיפוש ספק, פריט או הערה"></label>
+        <div class="pills" role="radiogroup" aria-label="סינון לפי מצב" id="eF">
+          <button role="radio" data-v="" aria-checked="true">הכל</button>
+          <button role="radio" data-v="due" aria-checked="false">נשאר לשלם</button>
+          <button role="radio" data-v="open" aria-checked="false">טרם נסגר</button>
+          <button role="radio" data-v="done" aria-checked="false">שולם</button>
+          <button role="radio" data-v="noprice" aria-checked="false">חסר מחיר</button>
+        </div>
+      </div>
+      <p class="count" id="eCount" aria-live="polite"></p>
+      <div id="eList"></div>
+    </section>
+
+    <!-- guests -->
+    <section id="guests" role="tabpanel" aria-labelledby="t-guests" hidden>
+      <div class="head">
+        <h1 class="title">מוזמנים</h1>
+        <button class="btn pri" id="gAdd"><svg><use href="#i-plus"/></svg>מוזמן חדש</button>
+      </div>
+      <div class="filters">
+        <label class="search"><span class="sr">חיפוש מוזמן</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="gQ" placeholder="חיפוש שם או טלפון"></label>
+        <div class="pills" role="radiogroup" aria-label="צד" id="gSide"></div>
+        <div class="pills" role="radiogroup" aria-label="סינון" id="gF">
+          <button role="radio" data-v="" aria-checked="true">כולם</button>
+          <button role="radio" data-v="maybe" aria-checked="false">בהתלבטות</button>
+          <button role="radio" data-v="henna" aria-checked="false">חינה</button>
+          <button role="radio" data-v="kids" aria-checked="false">עם ילדים</button>
+          <button role="radio" data-v="yes" aria-checked="false">אישרו</button>
+          <button role="radio" data-v="nores" aria-checked="false">טרם ענו</button>
+          <button role="radio" data-v="no" aria-checked="false">לא מגיעים</button>
+        </div>
+      </div>
+      <p class="count" id="gCount" aria-live="polite"></p>
+      <div id="gList"></div>
+    </section>
+  </main>
+  <nav class="tabs" role="tablist" aria-label="ניווט ראשי">
+    <button role="tab" id="t-summary" aria-controls="summary"><svg><use href="#i-home"/></svg><span>סיכום</span></button>
+    <button role="tab" id="t-expenses" aria-controls="expenses"><svg><use href="#i-wallet"/></svg><span>הוצאות</span></button>
+    <button role="tab" id="t-guests" aria-controls="guests"><svg><use href="#i-users"/></svg><span>מוזמנים</span></button>
+  </nav>
+  <button class="fab" id="fab" aria-label="הוספה"><svg><use href="#i-plus"/></svg></button>
+</div>
+
+<!-- dialogs -->
+<dialog id="eDlg" aria-labelledby="eDlgT">
+  <form id="eForm">
+    <div class="dhead"><h2 id="eDlgT">הוצאה</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <div class="row2">
+      <label>קטגוריה<input id="fCat" list="catList" required></label>
+      <label>תיאור / ספק<input id="fDesc"></label>
+    </div>
+    <datalist id="catList"></datalist>
+    <div class="row2">
+      <label>מחיר ליחידה ₪<input type="number" id="fPrice" min="0" step="any" inputmode="decimal"></label>
+      <label>כמות<input type="number" id="fQty" min="0" step="any" inputmode="decimal"></label>
+    </div>
+    <div class="row2">
+      <label>סטטוס<select id="fStatus"><option value="טרם נסגר">טרם נסגר</option><option value="נסגר">נסגר</option></select></label>
+      <label>שולם עד כה ₪<input type="number" id="fPaid" min="0" step="any" inputmode="decimal"></label>
+    </div>
+    <p class="calc" id="fCalc" aria-live="polite"></p>
+    <label>הערות<textarea id="fNotes" rows="3"></textarea></label>
+    <div class="acts">
+      <button type="button" class="btn ghost danger" id="eDel">מחיקה</button>
+      <button type="submit" class="btn pri">שמירה</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="gDlg" aria-labelledby="gDlgT">
+  <form id="gForm">
+    <div class="dhead"><h2 id="gDlgT">מוזמן</h2><button type="button" class="icon" data-close aria-label="סגירה">✕</button></div>
+    <label>שם<input id="hName" required></label>
+    <div class="row2">
+      <label>קטגוריה<input id="hCat" list="gcatList" required placeholder="למשל: חברים מהצבא"></label>
+      <label>טלפון<input type="tel" id="hPh" inputmode="tel" dir="ltr"></label>
+    </div>
+    <div class="row2">
+      <label>כמות מוזמנים<input type="number" id="hQ" min="0" step="1" inputmode="numeric"></label>
+      <label>אישרו הגעה (כמה)<input type="number" id="hE" min="0" step="1" inputmode="numeric" placeholder="טרם ענו"></label>
+    </div>
+    <div class="row2">
+      <label>מתוכם לחינה<input type="number" id="hH" min="0" step="1" inputmode="numeric"></label>
+      <label>מתוכם ילדים<input type="number" id="hK" min="0" step="1" inputmode="numeric"></label>
+    </div>
+    <datalist id="gcatList"></datalist>
+    <label class="check"><input type="checkbox" id="hM"><span>בהתלבטות אם להזמין</span></label>
+    <div class="acts">
+      <button type="button" class="btn ghost danger" id="gDel">מחיקה</button>
+      <button type="submit" class="btn pri">שמירה</button>
+    </div>
+  </form>
+</dialog>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 13h2M3 10h18M6 6l9-3 1 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c1.8.7 3 2.4 3.5 5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 8l-4 4 4 4M5 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 3h3l1.5 4-2 1.3a11 11 0 0 0 6.6 6.6l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.2 2 2 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+</svg>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
