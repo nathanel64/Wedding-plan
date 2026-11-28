@@ -407,7 +407,7 @@ details.fold>summary::-webkit-details-marker{display:none}
 .fchev{width:12px;height:12px;border-right:2.5px solid var(--rose);border-bottom:2.5px solid var(--rose);rotate:45deg;transition:rotate .2s;margin-inline-end:6px}
 details.fold:not([open])>summary .fchev{rotate:135deg}
 details.fold[open]>summary{margin-bottom:12px}
-details.fold .hero{grid-template-columns:minmax(0,240px) minmax(0,1fr)}
+@media (min-width:761px){details.fold .hero{grid-template-columns:minmax(0,240px) minmax(0,1fr)}}
 .welcome{display:grid;gap:10px;text-align:center}
 .wsteps{list-style:none;counter-reset:w;margin:6px 0 0;padding:0;display:grid;gap:10px;text-align:start}
 .wsteps li{counter-increment:w}
@@ -489,3 +489,10 @@ body.rows li.swiping::before{border-radius:0}
 .fs.on select{border-color:var(--rose);background-color:var(--roseSoft);color:var(--rose)}
 .swipehint{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .tipx{border:0;background:var(--track);border-radius:10px;padding:4px 10px;font:inherit;font-size:.8rem;font-weight:700;color:var(--ink);cursor:pointer}
+
+#evMoney{margin-top:8px;padding-top:14px;border-top:1px solid var(--line)}
+.evmh{margin:0 0 6px}
+.evmrow{padding:10px 6px}
+.evmrow .num{font-weight:800}
+.fold .ring{max-width:220px;margin-inline:auto}
+@media (max-width:760px){details.fold .hero .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
