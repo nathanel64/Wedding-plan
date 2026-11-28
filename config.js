@@ -1,6 +1,4 @@
-// מלאו כאן את שני הפרטים מ-Supabase: Project Settings → API
-// (המפתח "anon public" מיועד להיות גלוי באתר. ההגנה על הנתונים היא ההתחברות וההרשאות שב-supabase.sql)
 window.APP_CONFIG = {
-  SUPABASE_URL: 'https://YOUR-PROJECT.supabase.co',
-  SUPABASE_ANON_KEY: 'YOUR-ANON-KEY'
+  SUPABASE_URL: 'https://jkokophfnjsgwzuxzxjq.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_E7ouVgwxyGK4mWF_a69ezA_3gDxS4KK'
 };
