@@ -62,7 +62,7 @@ const initials = n => { const w = String(n).replace(/[^\p{L}\s]/gu, ' ').trim().
 /* kpi card; with `to` ("view|filter|search") it becomes a button that opens that list */
 const kpi = (label, val, sub, dot, cls, hl, to) => {
   const tag = to ? 'button' : 'div', attr = to ? ` type="button" data-go="${esc(to)}"` : '';
-  return `<${tag} class="kpi${hl ? ' hl' : ''}${to ? ' link-card' : ''}"${attr}><span>${dot ? `<i class="dot" style="background:${dot}"></i>` : ''}${esc(label)}${to ? '<i class="chev" aria-hidden="true">‹</i>' : ''}</span><b class="${cls || ''}">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</${tag}>`;
+  return `<${tag} class="kpi${hl ? ' hl' : ''}${to ? ' link-card' : ''}"${attr}><span>${dot ? `<i class="dot" style="background:${dot}"></i>` : ''}${esc(label)}${to ? '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</span><b class="${cls || ''}">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</${tag}>`;
 };
 const CAT_COLORS = ['#c2456b', '#c8922e', '#7a5ea8', '#2e8a7a', '#3a6ea5', '#d07a4f', '#8a4f7d', '#6b8f3a', '#b23a8a', '#4f7d9a'];
 
@@ -135,7 +135,7 @@ function goTo(to) {
   const setPill = (id, v) => $(id) && $(id).querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x.dataset.v === v));
   if (view === 'expenses') { $('eQ').value = search; setPill('eF', filter); renderExpenses(); }
   if (view === 'guests') { $('gQ').value = search; setPill('gF', filter); setPill('gSide', ''); renderGuests(); }
-  go(view);
+  goFrom(view);
 }
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-go]'); if (b && !ev.target.closest('dialog')) goTo(b.dataset.go); });
 $('ring').addEventListener('click', () => goTo('expenses|'));
@@ -547,12 +547,26 @@ function show(name) {
   for (const v of views) $(v).hidden = v !== name;
   for (const t of tabs) { const on = t === tabOf(name), b = $('t-' + t); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
   $('fab').hidden = ro || !FAB[name];
+  if (typeof updateBack === 'function') updateBack();
   $('fab').setAttribute('aria-label', {expenses: 'הוספת הוצאה', guests: 'הוספת מוזמן', seating: 'הוספת שולחן', tasks: 'הוספת משימה', day: 'הוספת פריט ללו״ז', vendors: 'הוספת ספק'}[name] || 'הוספה');
 }
 const go = v => { history.replaceState(null, '', '#' + v); show(v); scrollTo({top: 0}); };
+/* "back" button: remembers where you came from (and the scroll position) when you open a list from a card */
+const VIEW_NAMES = {summary: 'סיכום', expenses: 'הוצאות', guests: 'מוזמנים', seating: 'הושבה', more: 'עוד', day: 'יום האירוע', tasks: 'משימות', vendors: 'ספקים'};
+let backTo = null;
+function goFrom(view) { backTo = {v: current, y: scrollY}; go(view); }
+function updateBack() {
+  const b = $('backBtn'); if (!b) return;
+  b.hidden = !backTo || backTo.v === current;
+  if (backTo) b.lastElementChild.textContent = 'חזרה ל' + VIEW_NAMES[backTo.v];
+}
+$('backBtn').addEventListener('click', () => {
+  const b = backTo; backTo = null; if (!b) return;
+  history.replaceState(null, '', '#' + b.v); show(b.v); requestAnimationFrame(() => scrollTo({top: b.y}));
+});
 tabs.forEach((t, i) => {
   const b = $('t-' + t);
-  b.addEventListener('click', () => go(t));
+  b.addEventListener('click', () => { backTo = null; go(t); });
   b.addEventListener('keydown', ev => {
     const d = ev.key === 'ArrowLeft' ? 1 : ev.key === 'ArrowRight' ? -1 : 0; if (!d) return;
     const n = tabs[(i + d + tabs.length) % tabs.length]; go(n); $('t-' + n).focus();
@@ -870,7 +884,7 @@ function renderMore() {
 $('moreTiles').addEventListener('click', ev => {
   const b = ev.target.closest('[data-tile]'); if (!b) return;
   const k = b.dataset.tile;
-  if (['day', 'tasks', 'vendors'].includes(k)) go(k);
+  if (['day', 'tasks', 'vendors'].includes(k)) goFrom(k);
   else if (k === 'export') exportXlsx();
   else if (k === 'share') openShare();
   else if (k === 'profile') openProfile(false);

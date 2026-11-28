@@ -114,6 +114,7 @@
 
   <main id="main" tabindex="-1">
     <p class="toast" id="note" role="status" aria-live="polite"></p>
+    <button type="button" class="backbtn" id="backBtn" hidden><span aria-hidden="true">→</span><span>חזרה</span></button>
 
     <!-- summary -->
     <section id="summary" role="tabpanel" aria-labelledby="t-summary">
@@ -242,7 +243,7 @@
 
     <!-- event day -->
     <section id="day" role="tabpanel" hidden>
-      <div class="head"><h1 class="title">יום האירוע</h1><a class="btn ghost" href="#more">חזרה</a></div>
+      <div class="head"><h1 class="title">יום האירוע</h1></div>
       <div class="card dayhero" id="dayHero"></div>
       <section class="card" aria-labelledby="h-tl">
         <div class="head"><h2 id="h-tl">לו״ז ליום החתונה</h2><button class="btn ghost addbtn" id="tlAdd">+ פריט</button></div>
@@ -261,7 +262,7 @@
 
     <!-- tasks -->
     <section id="tasks" role="tabpanel" hidden>
-      <div class="head"><h1 class="title">משימות</h1><a class="btn ghost" href="#more">חזרה</a></div>
+      <div class="head"><h1 class="title">משימות</h1></div>
       <form class="quick card" id="kQuick">
         <label class="grow"><span class="sr">משימה חדשה</span><input id="kqT" placeholder="משימה חדשה, למשל: לקבוע טעימות"></label>
         <label><span class="sr">תאריך יעד</span><input type="date" id="kqD"></label>
@@ -272,7 +273,7 @@
 
     <!-- vendors -->
     <section id="vendors" role="tabpanel" hidden>
-      <div class="head"><h1 class="title">ספקים וטלפונים</h1><a class="btn ghost" href="#more">חזרה</a></div>
+      <div class="head"><h1 class="title">ספקים וטלפונים</h1></div>
       <p class="muted sm">כל ספק הוא הוצאה. איש הקשר והטלפון נשמרים בחלון של ההוצאה.</p>
       <label class="search"><span class="sr">חיפוש ספק</span><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="vQ" placeholder="חיפוש ספק או איש קשר"></label>
       <div id="vList"></div>

@@ -302,7 +302,7 @@ a.btn{text-decoration:none;color:inherit}a.btn.wa{color:#fff}
 button.kpi{font:inherit;color:inherit;text-align:start;width:100%;cursor:pointer;transition:transform .15s,border-color .15s}
 button.kpi:hover{border-color:color-mix(in srgb,var(--rose) 40%,var(--line))}
 button.kpi:active{transform:scale(.98)}
-.kpi .chev{margin-inline-start:auto;font-style:normal;color:var(--track2);font-size:1.1rem;line-height:1}
+.kpi .chev{margin-inline-start:auto;width:18px;height:18px;color:var(--rose);opacity:.55;flex:none}
 .catchart{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:24px;align-items:start;margin-top:14px}
 .donut{position:relative;aspect-ratio:1;width:100%;max-width:220px;margin:auto}
 .donut svg{width:100%;height:100%;transform:rotate(-90deg) scaleY(-1)}
@@ -323,3 +323,6 @@ button.kpi:active{transform:scale(.98)}
 .catrow .cbar i{display:block;height:100%;border-radius:99px}
 .cpaid{grid-column:1/-1;color:var(--muted);font-size:.78rem}
 @media (max-width:760px){.catchart{grid-template-columns:minmax(0,1fr)}.donut{max-width:200px}}
+
+.backbtn{justify-self:start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px 8px 18px;border-radius:999px;border:1px solid var(--line);background:var(--solid);color:var(--rose);font:inherit;font-weight:700;cursor:pointer;box-shadow:var(--shadow);position:sticky;top:calc(var(--hdr,76px) + 8px);z-index:6}
+.backbtn span:first-child{font-size:1.15rem;line-height:1}
